@@ -1,13 +1,13 @@
-## Résumé
-Décrivez brièvement les changements apportés et les fichiers clés modifiés.
+## Summary
+Briefly describe the changes made and why they are needed.
 
-## Application(s) concernée(s)
+## Affected Module(s)
 - [ ] Sable (`android/`)
 - [ ] DualPhone (`DualPhone/android/`)
-- [ ] Documentation / CI uniquement
+- [ ] Documentation / CI only
 
-## Vérifications
-- [ ] `./gradlew :app:testDebugUnitTest` exécuté sans erreur
-- [ ] `./gradlew :app:assembleDebug` exécuté sans erreur
-- [ ] Traductions ajoutées pour `values/`, `values-fr/`, `values-ar/` (si textes UI)
-- [ ] Aucun secret, keystore ou APK inclus dans le commit
+## Checklist
+- [ ] `./gradlew :app:testDebugUnitTest` passes
+- [ ] `./gradlew :app:assembleDebug` succeeds
+- [ ] Translations updated across `values/`, `values-fr/`, and `values-ar/` (if UI copy changed)
+- [ ] No secrets, keystores, backups, or compiled APKs included

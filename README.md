@@ -1,105 +1,167 @@
+<div align="center">
+
 # Sable
 
-Suite de communication Android locale et respectueuse de la vie privée, composée de **deux APK** complémentaires offrant **trois icônes** dans le lanceur : **Messages**, **Téléphone** et **Contacts**.
+**Privacy-first, local-first Android communication suite — two native APKs, three launcher experiences: Messages, Phone, and Contacts.**
 
-> **Licence :** [Apache License 2.0](LICENSE) · **Contributions bienvenues :** [CONTRIBUTING.md](CONTRIBUTING.md)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Android API](https://img.shields.io/badge/Android-API_26--36-3DDC84.svg)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF.svg)](https://kotlinlang.org)
+[![Localization](https://img.shields.io/badge/i18n-EN_%7C_FR_%7C_AR-informational.svg)](#localization)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg)](.github/workflows/android-ci.yml)
+
+</div>
 
 ---
 
-## Les deux applications
+## Overview
 
-| Application | Rôle(s) launcher | Package | Version actuelle | Dossier |
+**Sable** replaces the stock messaging, dialer, and contacts experience on Android without cloud lock-in, ads, or telemetry. The suite is delivered as **two independent Android APKs** that synchronize directly through official Android system providers and a local companion bridge:
+
+| App | Launcher Icon(s) | Package ID | Current Version | Module |
 | --- | --- | --- | --- | --- |
-| **Sable (Messages)** | Messages (SMS / MMS) | `app.sable` | `1.0.42` (`versionCode 43`) | [android/](android/) |
-| **DualPhone** | Téléphone & Contacts | `com.dualphone.app` | `1.0.36` (`versionCode 37`) | [DualPhone/android/](DualPhone/android/) |
+| **Sable** | Messages | `app.sable` | `1.0.42` (`versionCode 43`) | [android/](android/) |
+| **DualPhone** | Phone & Contacts | `com.dualphone.app` | `1.0.36` (`versionCode 37`) | [DualPhone/android/](DualPhone/android/) |
 
-### Intégration entre Sable et DualPhone
-
-- **Données système officielles** : contacts, photos et numéros proviennent du `ContactsProvider` Android ; l'historique d'appels et l'écran d'appel passent par `Telecom` et `CallLog`.
-- **Pont compagnon (`CompanionBridge`)** : synchronisation locale entre les deux applications pour la SIM préférée par contact, l'apparence partagée (thème/langue FR, EN, AR) et les listes/règles de blocage.
-- **Zéro télémétrie** : aucun SDK publicitaire ou analytique. L'assistance IA dans Sable est optionnelle (clé API utilisateur chiffrée via Android Keystore, conversations privées/OTP/spam exclues).
+> **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog`—no shadow databases, no remote account sync required.
 
 ---
 
-## Prérequis de compilation
+## Architecture & Inter-App Integration
 
-- **JDK 17** (Temurin / OpenJDK 17)
+```mermaid
+flowchart LR
+    Sable["Sable Messages (app.sable)"]
+    DualPhone["DualPhone (com.dualphone.app)"]
+    Bridge["CompanionBridge (Local ContentProvider)"]
+    Contacts["Android ContactsProvider"]
+    Telecom["Android Telecom & CallLog"]
+    Sms["Telephony Provider & SmsManager"]
+
+    Sable <-->|"Shared SIM prefs, theme/locale & block lists"| Bridge
+    DualPhone <-->|"Shared SIM prefs, theme/locale & block lists"| Bridge
+    Sable -->|"smsto: & Contact avatars/names"| Contacts
+    DualPhone <-->|"Read/Edit/vCard/Groups"| Contacts
+    DualPhone <-->|"Calls, Dialer & Screening"| Telecom
+    Sable <-->|"SMS/MMS Send & Sync"| Sms
+```
+
+---
+
+## Key Features
+
+### Sable — SMS & MMS (`app.sable`)
+- **Full Default SMS Role (`ROLE_SMS`)**: `SMS_DELIVER`, `WAP_PUSH_DELIVER`, `SENDTO`, `RESPOND_VIA_MESSAGE`, inbox import, and `ContentObserver` synchronization.
+- **Reliable Messaging**: Multi-part SMS, MMS send/receive with compression, configurable **undo-send window**, scheduled messages, dual-SIM selection, delivery reports, and **transient failure grace handling** to avoid premature failure alerts during carrier/IMS retries.
+- **Clean Thread UX**: Slim sender badges (`You` / contact name, i18n-aware), RTL-safe typography (`Inter` + `IBM Plex Sans Arabic`), swipe actions, red unread badges, OTP highlight + one-tap copy, link safety / opt-in OpenGraph previews, location sharing, and glanceable home widget.
+- **Privacy & Organization**: Smart categories (`Personal`, `Transactions`, `OTP`, `Promotions`, `Alerts`), custom labels, filtering rules, shared block/spam list, full-text search (FTS), **Private Space** (biometric lock + encrypted message bodies + `FLAG_SECURE`), and encrypted file backups.
+- **Optional BYOK AI Assistant**: Opt-in draft rewriting, smart replies, summarization, translation, and security checks supporting OpenAI, Google Gemini, Anthropic, Mistral, OpenRouter, and NVIDIA NIM—keys are stored locally in Android Keystore, OTPs are redacted, private/spam/OTP threads are excluded, and nothing is ever sent automatically.
+
+### DualPhone — Phone & Contacts (`com.dualphone.app`)
+- **Dual Launcher Architecture**: Dedicated **Phone** (`ROLE_DIALER`) and **Contacts** launcher shortcuts inside a single APK.
+- **Dual-SIM Smart Dialer**: Per-contact SIM memory synced with Sable, device-default fallback, instant emergency bypass (`911`/`112`), T9/dialpad search, and live caller ID lookup.
+- **Adaptive In-Call Screen**: Real-time background luminance analysis on contact photos to adapt text contrast, unmistakable active-state toggles (Mute, Speaker, Hold, Keypad, Earpiece/Bluetooth/Wired chips), API 34+ `CallEndpoint` routing, and multi-call swap/merge support.
+- **Call Screening (`ROLE_CALL_SCREENING`)**: Local blocklist, allowlist, unknown-caller blocking, silent hours window, and blocked-call log synced with Sable.
+- **Full Contacts Suite**: Create/edit contacts, cropped profile photos saved to Android Contacts, birthday reminders, groups, Google/SIM/device account filtering, duplicate merging, trash/undo recovery, and `.vcf` vCard import/export + QR contact cards.
+
+---
+
+## Project Origin
+
+This project initially began with **Grok**—a heritage still visible in the early workspace layout and package structure (`app.sable` and `com.dualphone.app`)—before evolving through extensive native Android engineering into the two-APK **Sable** communication suite maintained in this repository.
+
+---
+
+## Repository Layout
+
+```text
+.
+├── .github/
+│   ├── ISSUE_TEMPLATE/         # Bug & feature request templates
+│   ├── workflows/android-ci.yml# GitHub Actions CI for both APKs
+│   └── PULL_REQUEST_TEMPLATE.md
+├── android/                    # Sable (SMS/MMS) Android project
+│   ├── app/
+│   ├── keystore.properties.example
+│   └── README.md
+├── DualPhone/
+│   ├── android/                # DualPhone (Phone & Contacts) Android project
+│   │   ├── app/
+│   │   ├── keystore.properties.example
+│   │   └── README.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── LICENSE                     # Apache License 2.0
+└── NOTICE
+```
+
+*(Local web prototypes, keystores, build outputs, backups, and prebuilt `.apk` binaries are intentionally excluded via [`.gitignore`](.gitignore).)*
+
+---
+
+## Building from Source
+
+### Prerequisites
+- **JDK 17** (Eclipse Temurin / OpenJDK 17)
 - **Android SDK** (`compileSdk 36`, `minSdk 26`, `targetSdk 36`)
-- Les wrappers Gradle (`gradle-8.14.3`) sont inclus dans chaque projet Android.
+- Both projects ship their own Gradle Wrapper (`Gradle 8.14.3`).
 
----
+### Run Unit Tests & Debug Builds
 
-## Compiler et tester
-
-### 1. Sable (SMS / MMS)
-
-```powershell
-# Windows (PowerShell)
-cd android
-.\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :app:assembleDebug
-```
-
+**Sable (SMS/MMS):**
 ```bash
-# Linux / macOS
 cd android
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-### 2. DualPhone (Téléphone & Contacts)
-
-```powershell
-# Windows (PowerShell)
-cd DualPhone\android
-.\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :app:assembleDebug
-```
-
+**DualPhone (Phone & Contacts):**
 ```bash
-# Linux / macOS
 cd DualPhone/android
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
+
+On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
 
 ---
 
-## Signature des releases (mainteneurs)
+## Release Signing & Distribution
 
-Les fichiers `keystore.properties` et `*.jks` ne sont **jamais** inclus dans ce dépôt Git.
+Signing credentials (`keystore.properties`, `*.jks`) are **never** committed to version control.
 
-1. Copiez [android/keystore.properties.example](android/keystore.properties.example) vers `android/keystore.properties` (et de même dans [DualPhone/android/](DualPhone/android/keystore.properties.example)).
-2. Renseignez le chemin de votre keystore local et vos mots de passe.
-3. Générez l'APK release signé :
+1. Copy [`android/keystore.properties.example`](android/keystore.properties.example) to `android/keystore.properties` (and [`DualPhone/android/keystore.properties.example`](DualPhone/android/keystore.properties.example) to `DualPhone/android/keystore.properties`).
+2. Fill in your local keystore path, alias, and passwords.
+3. Build signed release APKs:
    ```bash
    ./gradlew :app:assembleRelease
    ```
 
-Les binaires finaux signés destinés aux utilisateurs doivent être publiés dans les **GitHub Releases**, pas commités dans Git.
+Official signed builds are distributed through **GitHub Releases** (`Sable-<version>.apk` and `DualPhone-<version>.apk`).
 
 ---
 
-## Installation sur appareil
+## Installation & Android Platform Notes
 
-1. Téléchargez les deux APK depuis **GitHub Releases** (`Sable-<version>.apk` et `DualPhone-<version>.apk`) sous le même profil Android.
-2. Ouvrez **DualPhone** et accordez le rôle système **Téléphone par défaut** (`ROLE_DIALER`).
-3. Définissez **Sable** comme application **SMS par défaut** (`ROLE_SMS`).
+1. Install both APKs (`Sable` and `DualPhone`) under the same Android user profile.
+2. Open **DualPhone** and grant the default Phone (`ROLE_DIALER`) and Call Screening (`ROLE_CALL_SCREENING`) roles when prompted.
+3. Open **Sable** and grant the default SMS (`ROLE_SMS`) role.
 
-*(Note Android : pour les numéros d'urgence comme `112` ou `911`, Android impose toujours l'interface du composeur système préinstallé, même lorsqu'une application tierce détient `ROLE_DIALER`.)*
-
----
-
-## Origine du projet
-
-Ce projet a initialement débuté avec **Grok** (ce qui se reflète dans l'organisation initiale des modules et le nommage des packages `app.sable` et `com.dualphone.app`), puis a été poursuivi, enrichi et fiabilisé pour former la suite Android native **Sable** à deux APK.
+> **Emergency Calls Note:** By Android platform design (`android.telecom.InCallService`), the preloaded system dialer is always used by the OS to display the emergency call UI (`112`, `911`, etc.), even when a third-party app holds `ROLE_DIALER`.
 
 ---
 
-## Documentation et sécurité
+## Localization
 
-- [Guide de contribution](CONTRIBUTING.md)
-- [Politique de sécurité](SECURITY.md)
-- [Notes techniques Sable (SMS)](android/README.md)
-- [Notes techniques DualPhone](DualPhone/README.md)
-- [Licence Apache 2.0](LICENSE) · [NOTICE](NOTICE)
+Both applications ship complete localization across three languages:
+- **English** (`values/strings.xml`)
+- **French** (`values-fr/strings.xml`)
+- **Arabic** (`values-ar/strings.xml`, with full RTL support)
+
+---
+
+## Contributing, Security & License
+
+- Contributions are warmly welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request.
+- Please report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+- Distributed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Copyright © 2026 **S.H.A dev**.

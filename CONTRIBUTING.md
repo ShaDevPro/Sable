@@ -1,53 +1,57 @@
-# Contribuer à Sable
+# Contributing to Sable
 
-Merci pour votre intérêt pour **Sable** (`Sable Messages` + `DualPhone`) ! Toutes les contributions (correctifs, améliorations UI/UX, traductions, tests, documentation) sont les bienvenues.
+Thank you for your interest in contributing to **Sable** (`Sable Messages` + `DualPhone`)! Bug fixes, UI/UX refinements, translations, unit tests, and documentation improvements are all welcome.
 
 ---
 
-## 1. Workflow GitHub
+## 1. Pull Request Workflow
 
-1. **Forkez** le dépôt et créez une branche claire depuis `main` (`fix/...`, `feat/...`, `i18n/...`, `docs/...`).
-2. Limitez chaque Pull Request à un objectif précis afin de faciliter la relecture.
-3. Avant d'ouvrir une PR, vérifiez que les tests et builds debug passent localement pour la ou les apps modifiées :
+1. **Fork** the repository and create a focused branch from `main` (e.g., `fix/...`, `feat/...`, `i18n/...`, `docs/...`).
+2. Keep each Pull Request scoped to a single logical change with a clear description.
+3. Run the unit tests and debug builds locally for every app you touch before opening a PR:
 
 ```bash
 # Sable (SMS / MMS)
 cd android
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
-# DualPhone (Téléphone & Contacts)
+# DualPhone (Phone & Contacts)
 cd DualPhone/android
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Sur Windows PowerShell, utilisez `.\gradlew.bat`.
+On Windows PowerShell, replace `./gradlew` with `.\gradlew.bat`.
+
+GitHub Actions (`.github/workflows/android-ci.yml`) automatically runs both test and debug build suites on every push and Pull Request.
 
 ---
 
-## 2. Règles techniques & qualité
+## 2. Engineering & Privacy Guidelines
 
-- **Langage & UI** : Kotlin, Jetpack Compose, Material 3 (`minSdk = 26`, `targetSdk = 36`, `Java 17`).
-- **Respect de la vie privée** :
-  - Aucun tracker, SDK analytique ou appel réseau caché.
-  - Ne jamais collecter ni transmettre les contacts, SMS, journaux d'appels ou clés utilisateur vers un serveur tiers sans action explicite de l'utilisateur.
-- **Internationalisation (i18n)** :
-  - Tout texte visible doit être placé dans les ressources XML :
-    - `res/values/strings.xml` (EN)
-    - `res/values-fr/strings.xml` (FR)
-    - `res/values-ar/strings.xml` (AR, avec support RTL)
-- **Tests unitaires** :
-  - Ajoutez ou mettez à jour les tests unitaires JUnit pour toute nouvelle logique métier (`domain`, `telephony`, `ViewModels`, parseurs).
-
----
-
-## 3. Ce qu'il ne faut jamais commiter
-
-- Aucun fichier `keystore.properties`, `local.properties`, `.jks`, `.keystore`, `.p12`, `.pem`, `.env`.
-- Aucun APK compilé (`*.apk`, `*.aab`), fichier de build (`build/`, `.gradle/`) ni capture/donnée personnelle.
-- Ne modifiez pas `versionCode` / `versionName` pour une PR fonctionnelle sauf demande explicite de release.
+- **Stack**: Kotlin, Jetpack Compose, Material 3 (`minSdk = 26`, `targetSdk = 36`, `Java 17`).
+- **Local-first privacy**:
+  - Never add analytics, crash-reporting trackers, or ad SDKs.
+  - Never upload contacts, SMS messages, call logs, or API keys to any server unless explicitly initiated by the user in opt-in features (such as BYOK AI assistance or opt-in link preview).
+- **Internationalization (i18n)**:
+  - Place all user-facing strings in XML resources across all three supported locales:
+    - `res/values/strings.xml` (English)
+    - `res/values-fr/strings.xml` (French)
+    - `res/values-ar/strings.xml` (Arabic, RTL-compatible)
+- **Unit tests**:
+  - Add or update JUnit tests for domain logic, parsing, filtering, and telephony state transitions.
 
 ---
 
-## 4. Licence des contributions
+## 3. Never Commit Sensitive or Generated Files
 
-Ce projet est publié sous licence **Apache License 2.0** ([LICENSE](LICENSE)). En soumettant une Pull Request, vous acceptez que votre contribution soit distribuée sous les termes de la section 5 de l'Apache License 2.0.
+Do not include any of the following in commits or Pull Requests:
+- `keystore.properties`, `local.properties`, `*.jks`, `*.keystore`, `*.p12`, `*.pem`, `*.env`
+- Compiled binaries (`*.apk`, `*.aab`), Gradle caches, or `build/` directories
+- Personal backups, screenshots containing private numbers/messages, or API keys
+- Unrequested `versionCode` / `versionName` bumps in feature or bug-fix PRs
+
+---
+
+## 4. License Agreement
+
+This repository is licensed under the **Apache License 2.0** ([LICENSE](LICENSE)). By submitting a Pull Request, you agree that your contribution will be licensed under the terms of Section 5 of the Apache License 2.0.

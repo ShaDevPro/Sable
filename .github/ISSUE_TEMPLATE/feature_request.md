@@ -1,17 +1,17 @@
 ---
 name: Feature request
-about: Proposer une amélioration ou nouvelle fonctionnalité pour Sable ou DualPhone
+about: Suggest an improvement or new feature for Sable or DualPhone
 title: "[Feat] "
 labels: enhancement
 ---
 
-### Application concernée
+### Target Area
 - [ ] Sable (Messages)
-- [ ] DualPhone (Téléphone & Contacts)
-- [ ] Intégration entre les deux apps
+- [ ] DualPhone (Phone & Contacts)
+- [ ] Cross-app integration
 
-### Besoin ou proposition
-Décrivez la fonctionnalité souhaitée et son cas d'usage concret.
+### Problem or Use Case
+Describe what you would like to accomplish and why it would help users.
 
-### Pistes techniques ou maquette (optionnel)
-...
+### Proposed Design (optional)
+Share any UI/UX ideas or technical notes.

@@ -1,117 +1,67 @@
 # DualPhone
 
-DualPhone est une seule application Android avec deux icônes indépendantes :
-**Téléphone** et **Contacts**. Avec Sable Messages, la suite présente trois
-rôles dans le launcher et deux APK. DualPhone utilise Android Telecom et le
-Contacts Provider officiel, sans base parallèle pour l'historique ou le carnet
-d'adresses.
+**DualPhone** is a single Android APK (`com.dualphone.app`, currently `1.0.36` / `versionCode 37`) that exposes two independent launcher shortcuts: **Phone** and **Contacts**. Together with **Sable Messages** (`app.sable`), the Sable suite provides three launcher roles across two APKs.
 
-## Installer la suite Sable
+DualPhone relies directly on Android's official **Telecom** framework and **ContactsProvider**—without maintaining a duplicate database for call logs or contacts.
 
-Installez les deux APK disponibles dans les **GitHub Releases** sous le même profil Android :
+## Installing the Sable Suite
 
-- `Sable-<version>.apk` — SMS et MMS (`app.sable`).
-- `DualPhone-<version>.apk` — téléphone et contacts (`com.dualphone.app`).
+Install both APKs from **GitHub Releases** under the same Android user profile:
 
-Pour utiliser les deux applications ensemble :
+- `Sable-<version>.apk` — SMS and MMS (`app.sable`)
+- `DualPhone-<version>.apk` — Phone and Contacts (`com.dualphone.app`)
 
-1. Extrayez le ZIP puis installez les deux APK. Si Android le demande,
-   autorisez temporairement l'application Fichiers à installer des applications.
-2. Ouvrez DualPhone et acceptez sa demande système pour devenir l'application
-   Téléphone par défaut. Android contrôle l'attribution de `ROLE_DIALER` ;
-   DualPhone ne peut pas se définir comme application par défaut en silence.
-3. Dans **Paramètres → Applications → Applications par défaut → Application
-   SMS**, choisissez Sable.
-4. Lancez Téléphone ou Contacts depuis les deux icônes du launcher. Certains
-   fabricants proposent aussi un réglage Contacts par défaut ; Android ne
-   fournit pas de rôle Contacts universel sur toutes les versions.
+Setup steps:
+1. Install both APKs (allow temporary unknown-app installation if prompted by Android).
+2. Open **DualPhone** and accept the system prompt to set it as your default Phone app (`ROLE_DIALER`).
+3. Set **Sable** as your default SMS app under **Settings → Apps → Default apps → SMS app**.
+4. Launch **Phone** or **Contacts** from their respective launcher icons.
 
-Le sélecteur de contacts de DualPhone renvoie le contact Android choisi à
-l'application appelante. L'action SMS d'une fiche utilise l'intent standard
-`smsto:` et ouvre Sable lorsque Sable est sélectionnée comme application SMS.
-L'action « Ajouter aux contacts » de Sable est dirigée vers l'éditeur DualPhone
-et préremplit le numéro ; l'enregistrement renvoie ensuite le contact à
-l'application appelante.
+## Inter-App Integration
 
-## Limites Android et opérateur
+- **Contact Picker**: Returns the selected Android contact directly to any requesting app.
+- **SMS Handoff**: Contact SMS actions use standard `smsto:` intents, opening Sable when Sable is the default SMS app.
+- **Add to Contacts**: Sable's "Add to contacts" action launches DualPhone's contact editor prefilled with the phone number.
+- **Companion Sync**: Shared SIM preferences per contact, blocklists/allowlists, screening rules, and appearance (theme + language) sync locally with Sable via `CompanionBridge`.
 
-Les appels, l'interface d'appel entrant, l'historique, le choix Dual SIM, le
-filtrage d'appels, la messagerie vocale, le routage Bluetooth et les
-notifications plein écran dépendent de la version Android, des permissions,
-du fabricant, des SIM actives et de l'opérateur. Android reste maître des
-appels d'urgence et du routage. Cette version ne fournit pas de boîte vocale
-visuelle ; l'écran permet seulement d'appeler le numéro fourni par Android.
-Les builds et tests unitaires ne certifient pas le fonctionnement sur chaque
-téléphone.
+## Android & Carrier Boundaries
 
-Les contacts restent dans le Contacts Provider Android. Les contacts d'un
-compte Google se synchronisent donc uniquement si ce compte est configuré et
-si la synchronisation Android est activée. La modification d'une fiche met à
-jour les champs gérés sans réécrire les autres données, les comptes
-propriétaires ou les événements autres que l'anniversaire.
-Les photos, noms et numéros proviennent de cette même fiche système dans
-Téléphone, Contacts et Sable Messages. Les changements effectués par Contacts
-sont propagés aux listes, à l'historique et aux conversations via les
-observateurs Android ; aucune copie de contacts n'est synchronisée vers un
-serveur Sable.
-
-Dans Récents, les appels manqués sont rouges, les appels reçus verts et les
-appels émis bleus, avec une flèche pour distinguer leur sens. Le journal se
-rafraîchit au retour dans l'écran et à la fin d'un appel, et reste trié du plus
-récent au plus ancien. Le compteur d'appels manqués est effacé quand l'appel
-est consulté, si Android autorise l'écriture du journal. Sable affiche en rouge
-les messages non lus de chaque conversation.
-
-Le filtrage téléphonique utilise uniquement la liste locale de numéros bloqués
-et l'option de blocage des inconnus si le rôle Android de filtrage est accordé.
-Il n'y a pas de recherche de réputation en ligne ni de signalement transmis à
-Google ou à un serveur DUALPHONE. L'écran Messagerie vocale appelle le numéro
-fourni par Android pour chaque SIM ; il ne fournit pas de boîte vocale visuelle.
+- Calls, incoming-call screens, call history, Dual-SIM selection, call screening, Bluetooth audio routing, and full-screen notifications depend on the Android version, granted permissions, OEM behavior, active SIMs, and carrier support.
+- By Android OS security policy (`android.telecom.InCallService`), the preloaded system dialer is always used by the platform for emergency calls (`112`, `911`, etc.).
+- Voicemail calls the carrier-provided voicemail number per SIM; visual voicemail is not included.
+- Call screening runs strictly on-device (local blocklist/allowlist and optional unknown-caller rules)—no remote caller-ID or reputation server is contacted.
 
 ## Permissions
 
-DualPhone déclare les permissions suivantes et demande l'accès au moment où
-la fonction correspondante est utilisée :
+DualPhone requests permissions contextually when the corresponding feature is used:
+- `READ_CONTACTS`, `WRITE_CONTACTS`, `GET_ACCOUNTS` — contacts lookup, editing, and account filtering
+- `READ_CALL_LOG`, `WRITE_CALL_LOG` — recents history and management
+- `CALL_PHONE`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS`, `ANSWER_PHONE_CALLS` — placing/answering calls and Dual-SIM routing
+- `POST_NOTIFICATIONS`, `USE_FULL_SCREEN_INTENT`, `VIBRATE` — incoming/ongoing call notifications and haptics
+- `READ_SYNC_SETTINGS`, `READ_SYNC_STATS`, Bluetooth permissions — account sync indicators and compatible Bluetooth audio routing
 
-- `READ_CONTACTS` et `WRITE_CONTACTS` pour rechercher et modifier les
-  contacts ; `GET_ACCOUNTS` pour afficher les comptes de destination.
-- `READ_CALL_LOG` et `WRITE_CALL_LOG` pour consulter et gérer l'historique ;
-  `CALL_PHONE`, `READ_PHONE_STATE`, `READ_PHONE_NUMBERS` et
-  `ANSWER_PHONE_CALLS` pour les fonctions téléphoniques et les abonnements.
-- `POST_NOTIFICATIONS` et `USE_FULL_SCREEN_INTENT` pour les notifications
-  d'appel, ainsi que `VIBRATE` pour le retour haptique pris en charge.
-- `READ_SYNC_SETTINGS` et `READ_SYNC_STATS` pour afficher l'état de
-  synchronisation des comptes, et les permissions Bluetooth requises pour le
-  routage audio compatible.
+## Build & Test
 
-Android peut restreindre les permissions sensibles d'appel et d'historique
-tant que DualPhone ne possède pas le rôle système approprié. Le refus d'une
-permission limite uniquement la fonction concernée.
+From `DualPhone/android/`:
 
-## Compilation et tests
-
-Depuis `DualPhone/android`, utilisez le wrapper Gradle fourni :
-
-```powershell
-.\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :app:assembleRelease
+```bash
+# Linux / macOS
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Le build release requiert `android/keystore/dualphone-release.jks` et
-`android/keystore.properties`. Ces deux fichiers sont exclus du contrôle de
-source. Conservez-les en lieu sûr : les
-mises à jour doivent réutiliser la même clé et augmenter le `versionCode`.
-Ne publiez ni le keystore ni son mot de passe. L'APK release signé est créé
-dans `android/app/build/outputs/apk/release/app-release.apk` ; l'APK debug
-dans `android/app/build/outputs/apk/debug/app-debug.apk`.
+```powershell
+# Windows PowerShell
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+```
 
-Les deux raccourcis Téléphone et Contacts appartiennent à ce seul APK : aucun
-APK DualPhone séparé n'est produit pour chaque module.
+To create a signed release APK, copy `keystore.properties.example` to `keystore.properties`, configure your local `.jks` keystore (excluded from Git), and run:
 
-## Périmètre de validation
+```bash
+./gradlew :app:assembleRelease
+```
 
-Les tests unitaires valident la logique métier et les préférences sans
-téléphone. Les appels réels, la réception d'appel, le routage Dual SIM, le
-Bluetooth, la messagerie vocale opérateur, la synchronisation Google et le
-choix de l'application par défaut selon le fabricant doivent être validés sur
-les appareils et opérateurs visés.
+Both **Phone** and **Contacts** launcher icons are packaged inside this single APK (`android/app/build/outputs/apk/release/app-release.apk`).
+
+## License
+
+Licensed under the [Apache License 2.0](../LICENSE).
