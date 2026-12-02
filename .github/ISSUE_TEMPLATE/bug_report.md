@@ -1,26 +1,26 @@
 ---
 name: Bug report
-about: Signaler un bug dans Sable (Messages) ou DualPhone (Téléphone / Contacts)
+about: Report a bug in Sable (Messages) or DualPhone (Phone / Contacts)
 title: "[Bug] "
 labels: bug
 ---
 
-### Application concernée
-- [ ] Sable (Messages) — version :
-- [ ] DualPhone (Téléphone & Contacts) — version :
+### Affected App
+- [ ] Sable (Messages) — version:
+- [ ] DualPhone (Phone & Contacts) — version:
 
-### Appareil et système
-- Modèle / marque (ex. OPPO, Samsung, Pixel) :
-- Version Android (ex. Android 13 / 14 / 15) :
-- Dual SIM actif ? Oui / Non
+### Device & Environment
+- Device / OEM (e.g., OPPO, Samsung, Pixel):
+- Android version (e.g., Android 13 / 14 / 15):
+- Dual-SIM active? Yes / No
 
-### Description du problème
-Expliquez clairement ce qui se passe et ce qui était attendu.
+### Problem Description
+Clearly describe what happened and what you expected to happen.
 
-### Étapes pour reproduire
+### Steps to Reproduce
 1. ...
 2. ...
 3. ...
 
-### Captures / logs (sans données personnelles)
-Ajoutez ici une capture ou extrait `logcat` en masquant numéros et contenus privés.
+### Screenshots / Logs (redacted)
+Attach screenshots or `logcat` excerpts if helpful (please redact personal phone numbers and private message content).
