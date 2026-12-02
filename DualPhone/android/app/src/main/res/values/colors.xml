@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="deep">#FF080808</color>
+    <color name="ink">#FF111111</color>
+    <color name="paper">#FFFFFFFF</color>
+    <color name="launcher_bg">#FF080808</color>
+</resources>

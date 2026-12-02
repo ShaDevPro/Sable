@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_call"
+        android:shortcutId="keypad"
+        android:shortcutShortLabel="@string/shortcut_keypad">
+        <intent
+            android:action="android.intent.action.DIAL"
+            android:targetClass="com.dualphone.app.feature.phone.PhoneActivity"
+            android:targetPackage="com.dualphone.app" />
+    </shortcut>
+</shortcuts>
