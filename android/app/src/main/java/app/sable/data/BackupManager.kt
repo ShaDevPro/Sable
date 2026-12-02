@@ -1,0 +1,219 @@
+package app.sable.data
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import app.sable.db.ConversationEntity
+import app.sable.db.MessageEntity
+import app.sable.db.SableDatabase
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import javax.xml.parsers.DocumentBuilderFactory
+
+class BackupManager(
+    private val context: Context,
+    private val db: SableDatabase,
+) {
+    suspend fun exportJson(uri: Uri, passphrase: String?) {
+        val json = snapshot().toString()
+        write(uri, json.toByteArray(Charsets.UTF_8), passphrase)
+    }
+
+    suspend fun exportXml(uri: Uri, passphrase: String?) {
+        val messages = db.messages().all()
+        val conversations = db.conversations().all().associateBy { it.id }
+        val xml = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8"?>""")
+            append("<smses count=\"").append(messages.size).append("\">")
+            for (message in messages) {
+                val address = xml(message.address.ifBlank {
+                    conversations[message.conversationId]?.addressKey.orEmpty()
+                })
+                val type = if (message.direction == "out") 2 else 1
+                append("<sms protocol=\"0\" address=\"").append(address)
+                append("\" date=\"").append(message.timestamp)
+                append("\" type=\"").append(type)
+                append("\" body=\"").append(xml(message.body))
+                append("\" read=\"").append(if (message.read) 1 else 0)
+                append("\" status=\"-1\"/>")
+            }
+            append("</smses>")
+        }
+        write(uri, xml.toByteArray(Charsets.UTF_8), passphrase)
+    }
+
+    suspend fun import(uri: Uri, passphrase: String?): Int {
+        val bytes = read(uri, passphrase)
+        val text = bytes.toString(Charsets.UTF_8).trim()
+        return if (text.startsWith("<")) importXml(text) else importJson(text)
+    }
+
+    private suspend fun snapshot(): JSONObject {
+        val root = JSONObject()
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+        val conversations = JSONArray()
+        for (conversation in db.conversations().all()) {
+            conversations.put(
+                JSONObject()
+                    .put("id", conversation.id)
+                    .put("addressKey", conversation.addressKey)
+                    .put("title", conversation.title)
+                    .put("snippet", conversation.snippet)
+                    .put("timestamp", conversation.timestamp)
+                    .put("category", conversation.categoryOverride ?: conversation.category)
+                    .put("pinned", conversation.pinned)
+                    .put("archived", conversation.archived)
+                    .put("muted", conversation.muted)
+                    .put("isGroup", conversation.isGroup)
+                    .put("subscriptionId", conversation.subscriptionId),
+            )
+        }
+        val messages = JSONArray()
+        for (message in db.messages().all()) {
+            if (message.bodyCipher != null && message.body.isBlank()) continue
+            messages.put(
+                JSONObject()
+                    .put("conversationId", message.conversationId)
+                    .put("body", message.body)
+                    .put("timestamp", message.timestamp)
+                    .put("direction", message.direction)
+                    .put("status", message.status)
+                    .put("address", message.address)
+                    .put("isMms", message.isMms)
+                    .put("read", message.read)
+                    .put("starred", message.starred),
+            )
+        }
+        root.put("conversations", conversations)
+        root.put("messages", messages)
+        return root
+    }
+
+    private suspend fun importJson(text: String): Int {
+        val root = JSONObject(text)
+        val idMap = HashMap<Long, Long>()
+        val conversations = root.getJSONArray("conversations")
+        for (i in 0 until conversations.length()) {
+            val item = conversations.getJSONObject(i)
+            val key = item.getString("addressKey")
+            val existing = db.conversations().byKey(key)
+            val id = existing?.id ?: db.conversations().insert(
+                ConversationEntity(
+                    addressKey = key,
+                    title = item.optString("title", key),
+                    snippet = item.optString("snippet"),
+                    timestamp = item.optLong("timestamp"),
+                    category = item.optString("category", "PERSONAL"),
+                    pinned = item.optBoolean("pinned"),
+                    archived = item.optBoolean("archived"),
+                    muted = item.optBoolean("muted"),
+                    isGroup = item.optBoolean("isGroup"),
+                    subscriptionId = item.optInt("subscriptionId", -1),
+                ),
+            )
+            idMap[item.getLong("id")] = id
+        }
+        var count = 0
+        val messages = root.getJSONArray("messages")
+        for (i in 0 until messages.length()) {
+            val item = messages.getJSONObject(i)
+            val conversationId = idMap[item.getLong("conversationId")] ?: continue
+            val body = item.optString("body")
+            db.messages().insert(
+                MessageEntity(
+                    conversationId = conversationId,
+                    body = body,
+                    bodyNorm = app.sable.domain.ArabicNormalizer.normalize(body),
+                    timestamp = item.optLong("timestamp"),
+                    direction = item.optString("direction", "in"),
+                    status = item.optString("status", "received"),
+                    address = item.optString("address"),
+                    isMms = item.optBoolean("isMms"),
+                    read = item.optBoolean("read", true),
+                    starred = item.optBoolean("starred"),
+                ),
+            )
+            count++
+        }
+        return count
+    }
+
+    private suspend fun importXml(text: String): Int {
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        val builder = factory.newDocumentBuilder()
+        val doc = builder.parse(text.byteInputStream())
+        val nodes = doc.getElementsByTagName("sms")
+        var count = 0
+        for (i in 0 until nodes.length) {
+            val node = nodes.item(i).attributes
+            val address = node.getNamedItem("address")?.nodeValue ?: continue
+            val body = node.getNamedItem("body")?.nodeValue.orEmpty()
+            val date = node.getNamedItem("date")?.nodeValue?.toLongOrNull() ?: System.currentTimeMillis()
+            val type = node.getNamedItem("type")?.nodeValue
+            val key = app.sable.telephony.Addresses.key(listOf(address))
+            val existing = db.conversations().byKey(key)
+            val conversationId = existing?.id ?: db.conversations().insert(
+                ConversationEntity(
+                    addressKey = key,
+                    title = address,
+                    snippet = body.take(120),
+                    timestamp = date,
+                ),
+            )
+            db.messages().insert(
+                MessageEntity(
+                    conversationId = conversationId,
+                    body = body,
+                    bodyNorm = app.sable.domain.ArabicNormalizer.normalize(body),
+                    timestamp = date,
+                    direction = if (type == "2") "out" else "in",
+                    status = if (type == "2") "sent" else "received",
+                    address = address,
+                    read = node.getNamedItem("read")?.nodeValue != "0",
+                ),
+            )
+            count++
+        }
+        return count
+    }
+
+    private fun write(uri: Uri, bytes: ByteArray, passphrase: String?) {
+        val output = if (passphrase.isNullOrBlank()) bytes else encrypt(bytes, passphrase)
+        context.contentResolver.openOutputStream(uri)?.use { it.write(output) }
+            ?: error("output")
+    }
+
+    private fun read(uri: Uri, passphrase: String?): ByteArray {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("input")
+        val text = bytes.toString(Charsets.UTF_8)
+        if (!text.startsWith("SABLEENC1\n")) return bytes
+        if (passphrase.isNullOrBlank()) error("passphrase")
+        val lines = text.split('\n')
+        val salt = Base64.decode(lines[1], Base64.NO_WRAP)
+        val iv = Base64.decode(lines[2], Base64.NO_WRAP)
+        val payload = Base64.decode(lines[3], Base64.NO_WRAP)
+        return Vault(context).decryptBytes(payload, iv, passphrase, salt)
+    }
+
+    private fun encrypt(bytes: ByteArray, passphrase: String): ByteArray {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val (iv, payload) = Vault(context).encryptBytes(bytes, passphrase, salt)
+        val text = buildString {
+            append("SABLEENC1\n")
+            append(Base64.encodeToString(salt, Base64.NO_WRAP)).append('\n')
+            append(Base64.encodeToString(iv, Base64.NO_WRAP)).append('\n')
+            append(Base64.encodeToString(payload, Base64.NO_WRAP))
+        }
+        return text.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun xml(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+}
