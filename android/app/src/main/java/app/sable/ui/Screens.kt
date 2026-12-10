@@ -116,7 +116,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -195,8 +194,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.os.LocaleListCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.paging.cachedIn
@@ -225,8 +227,6 @@ import app.sable.ai.AiPromptBuilder
 import app.sable.ai.AiTimeoutException
 import app.sable.ai.AiTone
 import app.sable.ai.AiWritingAction
-import app.sable.ai.AiModel
-import app.sable.ai.AiProvider
 import app.sable.data.AiSettings
 import app.sable.data.BlockPolicy
 import app.sable.data.CompanionBridge
@@ -311,6 +311,86 @@ private fun ChatTop(title: String, number: String, onBack: () -> Unit, actions: 
         },
         actions = { actions() },
     )
+}
+
+/** En-tête du menu déroulant de conversation : rappelle le contact consulté. */
+@Composable
+private fun ChatMenuHeader(title: String, number: String?) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!number.isNullOrBlank()) {
+            Text(
+                number,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Entrée du menu déroulant : pastille d'icône, libellé et sous-titre, estompée si désactivée. */
+@Composable
+private fun ChatMenuItem(
+    icon: ImageVector,
+    label: String,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (enabled) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -892,7 +972,7 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
     var selectedSubIdOverride by remember { mutableIntStateOf(-99) }
     val activeSims = remember { Sims.active(context) }
     val aiSettings by graph.aiSettings.flow.collectAsState(initial = AiSettings())
-    val aiConfigured = (!aiSettings.provider.requiresApiKey || aiSettings.hasApiKey) && aiSettings.modelId.isNotBlank()
+    val aiConfigured = aiSettings.cloudEnabled
     var overflowExpanded by remember { mutableStateOf(false) }
     var showLabels by remember { mutableStateOf(false) }
     var showCallLog by remember { mutableStateOf(false) }
@@ -997,12 +1077,6 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
         loadingSmartReplies = true
         scope.launch {
             try {
-                val apiKey = withContext(Dispatchers.IO) {
-                    graph.aiSettings.apiKeyOrNull(aiSettings.provider)
-                }.orEmpty()
-                val customBaseUrl = withContext(Dispatchers.IO) {
-                    graph.aiSettings.customBaseUrlOrNull(aiSettings.provider)
-                }
                 val recentMessages = withContext(Dispatchers.IO) {
                     graph.db.messages().forConversation(id)
                         .sortedWith(compareBy<MessageEntity> { it.timestamp }.thenBy { it.id })
@@ -1017,7 +1091,7 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
                         }
                 }
                 val prompt = AiPromptBuilder.buildSmartReplies(recentMessages, Locale.getDefault().displayLanguage)
-                val raw = graph.ai.complete(aiSettings.provider, aiSettings.modelId, apiKey, prompt, customBaseUrl)
+                val raw = graph.ai.complete(prompt)
                 val lines = raw.lines()
                     .map { it.replace(Regex("""^\s*(\d+[\.\)]|-|\*)\s*"""), "").replace("\"", "").trim() }
                     .filter { it.isNotBlank() && !it.startsWith("{") && it.length <= 80 }
@@ -1071,49 +1145,57 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
                     DropdownMenu(
                         expanded = overflowExpanded,
                         onDismissRequest = { overflowExpanded = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(22.dp),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 10.dp,
+                        modifier = Modifier.width(292.dp),
                     ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.conversation_settings)) },
-                            leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                        ChatMenuHeader(
+                            title = conv?.title ?: stringResource(R.string.inbox_title),
+                            number = if (conv?.isGroup == true) null else conv?.addressKey?.substringBefore('|')?.takeIf { it.isNotBlank() },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        ChatMenuItem(
+                            icon = Icons.Filled.Settings,
+                            label = stringResource(R.string.conversation_settings),
+                            subtitle = stringResource(R.string.conversation_settings_sub),
                             enabled = conv != null,
-                            onClick = {
-                                overflowExpanded = false
-                                showConversationSettings = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.templates)) },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null) },
-                            onClick = {
-                                overflowExpanded = false
-                                showTemplates = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.ai_action_summarize)) },
-                            leadingIcon = { Icon(Icons.Filled.Summarize, contentDescription = null) },
+                        ) {
+                            overflowExpanded = false
+                            showConversationSettings = true
+                        }
+                        ChatMenuItem(
+                            icon = Icons.AutoMirrored.Filled.Message,
+                            label = stringResource(R.string.templates),
+                            subtitle = stringResource(R.string.conversation_templates_sub),
+                        ) {
+                            overflowExpanded = false
+                            showTemplates = true
+                        }
+                        ChatMenuItem(
+                            icon = Icons.Filled.Summarize,
+                            label = stringResource(R.string.ai_action_summarize),
+                            subtitle = stringResource(R.string.conversation_summarize_sub),
                             enabled = conv != null && aiConfigured,
-                            onClick = {
-                                overflowExpanded = false
-                                initialAiAction = AiWritingAction.SUMMARIZE
-                                showAiAssistant = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.call_log_title)) },
-                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
+                        ) {
+                            overflowExpanded = false
+                            initialAiAction = AiWritingAction.SUMMARIZE
+                            showAiAssistant = true
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        ChatMenuItem(
+                            icon = Icons.Filled.History,
+                            label = stringResource(R.string.call_log_title),
+                            subtitle = stringResource(R.string.conversation_call_log_sub),
                             enabled = conv != null && conv?.isGroup != true,
-                            onClick = {
-                                overflowExpanded = false
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
-                                    showCallLog = true
-                                } else {
-                                    callLogPermission.launch(Manifest.permission.READ_CALL_LOG)
-                                }
-                            },
-                        )
+                        ) {
+                            overflowExpanded = false
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+                                showCallLog = true
+                            } else {
+                                callLogPermission.launch(Manifest.permission.READ_CALL_LOG)
+                            }
+                        }
                     }
                 }
             }
@@ -1437,17 +1519,22 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
             ) {
                 items(count = paging.itemCount, key = { index -> paging.peek(index)?.id ?: index.toLong() }) { index ->
                     val message = paging[index] ?: return@items
-                    val older = if (index + 1 < paging.itemCount) paging.peek(index + 1) else null
-                    if (older != null && dayOf(older.timestamp) != dayOf(message.timestamp)) {
-                        Text(
-                            formatWhen(context, message.timestamp, settings.easternDigits, Locale.getDefault()),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (message.status != "reaction") {
+                    if (message.status == "reaction") return@items
+                    val older = (index + 1 until paging.itemCount)
+                        .asSequence()
+                        .mapNotNull { paging.peek(it) }
+                        .firstOrNull { it.status != "reaction" }
+                    val showDayHeader = older == null || dayOf(older.timestamp) != dayOf(message.timestamp)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (showDayHeader) {
+                            Text(
+                                formatDayLabel(context, message.timestamp, settings.easternDigits, Locale.getDefault()),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         MessageBubble(graph, message, settings.easternDigits, conv) { menuFor = message }
                     }
                 }
@@ -1958,12 +2045,15 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
     snack.hashCode()
 }
 
-private fun aiErrorMessage(context: Context, error: Exception): String =
-    if (error is AiTimeoutException) {
-        context.getString(R.string.ai_request_timeout)
-    } else {
-        error.message ?: context.getString(R.string.ai_error_generic)
-    }
+private fun aiErrorMessage(context: Context, error: Exception): String = when {
+    error is AiTimeoutException -> context.getString(R.string.ai_request_timeout)
+    error.message == "ai_backend_not_configured" ->
+        context.getString(R.string.ai_backend_not_configured)
+    error.message == "ai_rate_limited" -> context.getString(R.string.ai_rate_limited)
+    error.message == "ai_unavailable" || error.message == "ai_network_error" ->
+        context.getString(R.string.ai_backend_unavailable)
+    else -> context.getString(R.string.ai_error_generic)
+}
 
 private fun toneLabel(tone: AiTone): Int = when (tone) {
     AiTone.NATURAL -> R.string.ai_tone_natural
@@ -1986,7 +2076,7 @@ private fun AiAssistDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by graph.aiSettings.flow.collectAsState(initial = AiSettings())
-    val configured = (!settings.provider.requiresApiKey || settings.hasApiKey) && settings.modelId.isNotBlank()
+    val configured = settings.cloudEnabled
     val isRestricted = conversation.privateLocked || conversation.spam ||
         conversation.category == MessageCategory.OTP.name ||
         conversation.categoryOverride == MessageCategory.OTP.name
@@ -2010,12 +2100,6 @@ private fun AiAssistDialog(
         generationJob?.cancel()
         generationJob = scope.launch {
             try {
-                val apiKey = withContext(Dispatchers.IO) {
-                    graph.aiSettings.apiKeyOrNull(settings.provider)
-                }.orEmpty()
-                val customBaseUrl = withContext(Dispatchers.IO) {
-                    graph.aiSettings.customBaseUrlOrNull(settings.provider)
-                }
                 val recentMessages = withContext(Dispatchers.IO) {
                     graph.db.messages().forConversation(conversation.id)
                         .sortedWith(compareBy<MessageEntity> { it.timestamp }.thenBy { it.id })
@@ -2043,11 +2127,7 @@ private fun AiAssistDialog(
                     customInstruction = instruction,
                 )
                 val fullResult = graph.ai.completeStream(
-                    provider = settings.provider,
-                    modelId = settings.modelId,
-                    apiKey = apiKey,
                     prompt = prompt,
-                    customBaseUrl = customBaseUrl,
                     onChunk = { chunk ->
                         generatedText += chunk
                     },
@@ -2073,7 +2153,7 @@ private fun AiAssistDialog(
 
     SableModalSheet(
         title = stringResource(if (showingPreview) R.string.ai_preview_title else R.string.ai_assistant_title),
-        subtitle = if (configured && !isRestricted) "${settings.provider.displayName} · ${settings.modelId}" else null,
+        subtitle = null,
         icon = Icons.Filled.AutoAwesome,
         onDismiss = {
             generationJob?.cancel()
@@ -2311,7 +2391,7 @@ private fun SecurityCheckDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by graph.aiSettings.flow.collectAsState(initial = AiSettings())
-    val configured = (!settings.provider.requiresApiKey || settings.hasApiKey) && settings.modelId.isNotBlank()
+    val configured = settings.cloudEnabled
     var analysisResult by remember { mutableStateOf("") }
     var isAnalyzing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -2325,23 +2405,13 @@ private fun SecurityCheckDialog(
         errorMessage = null
         scope.launch {
             try {
-                val apiKey = withContext(Dispatchers.IO) {
-                    graph.aiSettings.apiKeyOrNull(settings.provider)
-                }.orEmpty()
-                val customBaseUrl = withContext(Dispatchers.IO) {
-                    graph.aiSettings.customBaseUrlOrNull(settings.provider)
-                }
                 val prompt = AiPromptBuilder.buildSecurityCheck(
                     messageText = revealedText,
                     sender = message.address,
                     language = Locale.getDefault().displayLanguage,
                 )
                 val fullResult = graph.ai.completeStream(
-                    provider = settings.provider,
-                    modelId = settings.modelId,
-                    apiKey = apiKey,
                     prompt = prompt,
-                    customBaseUrl = customBaseUrl,
                     onChunk = { chunk ->
                         analysisResult += chunk
                     },
@@ -3019,7 +3089,7 @@ private fun Context.openContactInsert(address: String) {
     }
 }
 
-private fun Context.openDialer(address: String) {
+internal fun Context.openDialer(address: String) {
     val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$address"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val dualPhoneIntent = Intent(intent).setPackage("com.dualphone.app")
@@ -3356,7 +3426,7 @@ fun CopyrightFooter(
     val footerModifier = if (includeNavPadding) Modifier.navigationBarsPadding() else Modifier
     Surface(color = containerColor, modifier = modifier) {
         Text(
-            text = "© 2026 S.H.A dev · Apache-2.0",
+            text = "© 2026 S.H.A. dev",
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
@@ -3395,11 +3465,21 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
     var otpDaysInput by remember { mutableStateOf(settings.otpDeleteDays.toString()) }
 
     var isDefaultSms by remember {
-        mutableStateOf(Telephony.Sms.getDefaultSmsPackage(context) == context.packageName)
+        mutableStateOf(graph.messaging.isDefaultSms())
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefaultSms = graph.messaging.isDefaultSms()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        isDefaultSms = Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        isDefaultSms = graph.messaging.isDefaultSms()
     }
 
     fun requestDefaultSms() {
@@ -3926,6 +4006,32 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     icon = Icons.Filled.Settings,
                     iconTint = Color(0xFF386A20),
                 ) {
+                    // Ré-import à la demande : Sable relit la base SMS/MMS du téléphone (idempotent).
+                    var importing by remember { mutableStateOf(false) }
+                    var importedCount by remember { mutableIntStateOf(-1) }
+                    SettingsActionRow(
+                        label = stringResource(R.string.settings_import_title),
+                        subtitle = when {
+                            importing -> stringResource(R.string.settings_import_running, importedCount.coerceAtLeast(0))
+                            importedCount >= 0 -> stringResource(R.string.settings_import_done, importedCount)
+                            else -> stringResource(R.string.settings_import_sub)
+                        },
+                        icon = Icons.Filled.Download,
+                        iconTint = Color(0xFF386A20),
+                        onClick = {
+                            if (!importing) {
+                                importing = true
+                                importedCount = 0
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        graph.messaging.importAll { n -> scope.launch { importedCount = n } }
+                                    }
+                                    importing = false
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     val actions = listOf(
                         SettingSubAction(R.string.ai_assistant_title, stringResource(R.string.settings_ai_sub), "ai-settings", Icons.Filled.AutoAwesome),
                         SettingSubAction(R.string.backup_title, stringResource(R.string.settings_backup_sub), "backup", Icons.Filled.CloudUpload),
@@ -3948,6 +4054,33 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
                     }
                 }
             }
+
+            item {
+                SettingsSection(
+                    title = stringResource(R.string.settings_info),
+                    description = stringResource(R.string.settings_info_hint),
+                    icon = Icons.Filled.Info,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                ) {
+                    val infoActions = listOf(
+                        SettingSubAction(R.string.settings_privacy_page, stringResource(R.string.settings_privacy_page_sub), "privacy-policy", Icons.Filled.Lock),
+                        SettingSubAction(R.string.settings_terms, stringResource(R.string.settings_terms_sub), "terms", Icons.Filled.Info),
+                        SettingSubAction(R.string.settings_help, stringResource(R.string.settings_help_sub), "help", Icons.Filled.Info),
+                        SettingSubAction(R.string.settings_about, stringResource(R.string.settings_about_sub), "about", Icons.Filled.Info),
+                        SettingSubAction(R.string.settings_share, stringResource(R.string.settings_share_sub), "share-app", Icons.Filled.Share),
+                    )
+                    infoActions.forEachIndexed { index, item ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        SettingsActionRow(
+                            label = stringResource(item.labelRes),
+                            subtitle = item.subtitle,
+                            icon = item.icon,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            onClick = { open(item.route) },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -3960,65 +4093,6 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     val settings by graph.aiSettings.flow.collectAsState(initial = AiSettings())
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var provider by remember { mutableStateOf(settings.provider) }
-    var modelId by remember { mutableStateOf(settings.modelId) }
-    var apiKeyInput by remember { mutableStateOf("") }
-    var customBaseUrlInput by remember { mutableStateOf(settings.customBaseUrl) }
-    var models by remember { mutableStateOf(emptyList<AiModel>()) }
-    var loadingModels by remember { mutableStateOf(false) }
-    var testingModel by remember { mutableStateOf(false) }
-    var modelError by remember { mutableStateOf<String?>(null) }
-    var keyError by remember { mutableStateOf<String?>(null) }
-    var modelFilter by remember { mutableStateOf("") }
-    var showModelPicker by remember { mutableStateOf(false) }
-    var refreshModels by remember { mutableIntStateOf(0) }
-    val hasSavedKey = settings.provider == provider && settings.hasApiKey
-    val filteredModels = remember(models, modelFilter) {
-        models.filter { model ->
-            model.displayName.contains(modelFilter, ignoreCase = true) ||
-                model.id.contains(modelFilter, ignoreCase = true)
-        }
-    }
-
-    LaunchedEffect(settings.provider, settings.modelId, settings.customBaseUrl) {
-        provider = settings.provider
-        modelId = settings.modelId
-        customBaseUrlInput = settings.customBaseUrl
-    }
-    LaunchedEffect(provider, refreshModels) {
-        loadingModels = true
-        modelError = null
-        try {
-            val apiKey = withContext(Dispatchers.IO) { graph.aiSettings.apiKeyOrNull(provider) }.orEmpty()
-            val customBaseUrl = withContext(Dispatchers.IO) { graph.aiSettings.customBaseUrlOrNull(provider) }
-            if (provider.requiresApiKey && apiKey.isBlank()) {
-                models = emptyList()
-                return@LaunchedEffect
-            }
-            val loadedModels = graph.ai.listModels(provider, apiKey, customBaseUrl)
-            models = loadedModels
-            if (modelId.isBlank() || loadedModels.none { it.id == modelId }) {
-                val candidate = loadedModels.firstOrNull { it.isRecommended }?.id
-                    ?: loadedModels.firstOrNull()?.id.orEmpty()
-                if (candidate.isNotBlank()) {
-                    modelId = candidate
-                    graph.aiSettings.saveModel(provider, candidate)
-                    modelError = null
-                } else {
-                    modelId = ""
-                    graph.aiSettings.clearModel(provider)
-                    modelError = context.getString(R.string.ai_model_unavailable)
-                }
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            models = emptyList()
-            modelError = aiErrorMessage(context, error)
-        } finally {
-            loadingModels = false
-        }
-    }
 
     Scaffold(
         topBar = { SimpleTop(stringResource(R.string.ai_assistant_title), onBack) },
@@ -4032,505 +4106,25 @@ fun AiSettingsScreen(onBack: () -> Unit) {
         ) {
             item {
                 SettingsSection(
-                    title = stringResource(R.string.ai_provider_title),
-                    description = stringResource(R.string.ai_provider_hint),
+                    title = stringResource(R.string.ai_assistant_title),
+                    description = stringResource(R.string.ai_context_notice),
                 ) {
-                    SettingsChoiceRow {
-                        AiProvider.entries.forEach { option ->
-                            SettingsChoice(option.displayName, provider == option) {
-                                provider = option
-                                modelId = ""
-                                apiKeyInput = ""
-                                models = emptyList()
-                                modelError = null
-                                keyError = null
-                                scope.launch {
-                                    try {
-                                        val url = withContext(Dispatchers.IO) { graph.aiSettings.customBaseUrlOrNull(option) }
-                                        customBaseUrlInput = url.orEmpty()
-                                        graph.aiSettings.selectProvider(option)
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        provider = settings.provider
-                                        modelId = settings.modelId
-                                        keyError = error.message ?: context.getString(R.string.ai_error_generic)
-                                    }
+                    SettingsToggleRow(
+                        label = stringResource(R.string.ai_cloud_enabled),
+                        checked = settings.cloudEnabled,
+                        icon = Icons.Filled.AutoAwesome,
+                        onChange = { enabled ->
+                            scope.launch {
+                                try {
+                                    graph.aiSettings.setCloudEnabled(enabled)
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    snackbar.showSnackbar(context.getString(R.string.ai_error_generic))
                                 }
                             }
-                        }
-                    }
-                }
-            }
-            item {
-                SettingsSection(
-                    title = stringResource(R.string.ai_custom_url_title),
-                    description = stringResource(R.string.ai_custom_url_hint),
-                ) {
-                    OutlinedTextField(
-                        value = customBaseUrlInput,
-                        onValueChange = { customBaseUrlInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.ai_custom_url_placeholder)) },
-                        singleLine = true,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        graph.aiSettings.saveCustomBaseUrl(provider, customBaseUrlInput)
-                                        refreshModels++
-                                        snackbar.showSnackbar(context.getString(R.string.save))
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        keyError = error.message ?: context.getString(R.string.ai_error_generic)
-                                    }
-                                }
-                            },
-                        ) {
-                            Text(stringResource(R.string.save))
-                        }
-                    }
-                }
-            }
-            item {
-                SettingsSection(
-                    title = stringResource(R.string.ai_api_key_title),
-                    description = stringResource(R.string.ai_api_key_hint),
-                ) {
-                    OutlinedTextField(
-                        value = apiKeyInput,
-                        onValueChange = {
-                            apiKeyInput = it
-                            keyError = null
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.ai_api_key_placeholder)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            when {
-                                hasSavedKey -> stringResource(R.string.ai_key_saved)
-                                !provider.requiresApiKey -> "Optionnelle pour ${provider.displayName}"
-                                else -> stringResource(R.string.ai_key_not_saved)
-                            },
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(
-                            enabled = apiKeyInput.isNotBlank(),
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        graph.aiSettings.saveApiKey(provider, apiKeyInput)
-                                        apiKeyInput = ""
-                                        keyError = null
-                                        refreshModels++
-                                        snackbar.showSnackbar(context.getString(R.string.ai_key_saved))
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        keyError = error.message ?: context.getString(R.string.ai_error_generic)
-                                    }
-                                }
-                            },
-                        ) { Text(stringResource(R.string.ai_save_key)) }
-                    }
-                    if (hasSavedKey) {
-                        TextButton(
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        graph.aiSettings.removeApiKey(provider)
-                                        models = emptyList()
-                                        modelError = null
-                                        keyError = null
-                                        snackbar.showSnackbar(context.getString(R.string.ai_key_removed))
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        keyError = error.message ?: context.getString(R.string.ai_error_generic)
-                                    }
-                                }
-                            },
-                        ) { Text(stringResource(R.string.ai_remove_key)) }
-                    }
-                    keyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
-            }
-            item {
-                SettingsSection(
-                    title = stringResource(R.string.ai_models_title),
-                    description = stringResource(R.string.ai_models_hint),
-                ) {
-                    when {
-                        loadingModels -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        modelError != null -> Text(modelError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                        models.isEmpty() -> Text(
-                            stringResource(R.string.ai_models_need_key),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            SettingsFieldLabel(stringResource(R.string.ai_selected_model))
-                            Text(
-                                modelId.ifBlank { stringResource(R.string.ai_no_model_selected) },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(
-                            enabled = models.isNotEmpty() || !provider.requiresApiKey || hasSavedKey,
-                            onClick = {
-                                modelFilter = ""
-                                showModelPicker = true
-                            },
-                        ) { Text(stringResource(R.string.ai_choose_model)) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            enabled = !loadingModels && (hasSavedKey || !provider.requiresApiKey),
-                            onClick = { refreshModels++ },
-                        ) { Text(stringResource(R.string.ai_refresh_models)) }
-                        Button(
-                            enabled = !loadingModels && !testingModel && (hasSavedKey || !provider.requiresApiKey) &&
-                                modelId.isNotBlank(),
-                            onClick = {
-                                val testProvider = provider
-                                val testModelId = modelId
-                                testingModel = true
-                                modelError = null
-                                scope.launch {
-                                    try {
-                                        val apiKey = withContext(Dispatchers.IO) {
-                                            graph.aiSettings.apiKeyOrNull(testProvider)
-                                        }.orEmpty()
-                                        val customBaseUrl = withContext(Dispatchers.IO) {
-                                            graph.aiSettings.customBaseUrlOrNull(testProvider)
-                                        }
-                                        graph.ai.complete(
-                                            provider = testProvider,
-                                            modelId = testModelId,
-                                            apiKey = apiKey,
-                                            prompt = AiPrompt(
-                                                system = "Reply with exactly OK.",
-                                                user = "Reply with exactly OK.",
-                                            ),
-                                            customBaseUrl = customBaseUrl,
-                                        )
-                                        snackbar.showSnackbar(context.getString(R.string.ai_test_success))
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        modelError = aiErrorMessage(context, error)
-                                    } finally {
-                                        testingModel = false
-                                    }
-                                }
-                            },
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (testingModel) R.string.ai_testing_model else R.string.ai_test_model,
-                                ),
-                            )
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.ai_test_model_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (testingModel) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
-        }
-    }
-
-    if (showModelPicker) {
-        var manualModelInput by remember { mutableStateOf("") }
-        var showManualInput by remember { mutableStateOf(false) }
-
-        ModalBottomSheet(
-            onDismissRequest = { showModelPicker = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            dragHandle = {
-                Surface(
-                    modifier = Modifier
-                        .padding(vertical = 12.dp)
-                        .size(width = 36.dp, height = 4.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                ) {}
-            },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text(
-                            stringResource(R.string.ai_choose_model),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Text(
-                            "${provider.displayName} · ${filteredModels.size} modèle(s) disponible(s)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { showModelPicker = false },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.close),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = modelFilter,
-                    onValueChange = { modelFilter = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.ai_filter_models)) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    trailingIcon = {
-                        if (modelFilter.isNotBlank()) {
-                            IconButton(onClick = { modelFilter = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    singleLine = true,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${filteredModels.size} modèle(s)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(
-                        onClick = { showManualInput = !showManualInput },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Icon(
-                            if (showManualInput) Icons.Filled.Close else Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            if (showManualInput) stringResource(R.string.close) else stringResource(R.string.ai_manual_model_title),
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
-
-                if (showManualInput) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = manualModelInput,
-                            onValueChange = { manualModelInput = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text("ex: meta/llama-3.3-70b-instruct", style = MaterialTheme.typography.bodySmall) },
-                            shape = RoundedCornerShape(12.dp),
-                            singleLine = true,
-                        )
-                        Button(
-                            enabled = manualModelInput.isNotBlank(),
-                            onClick = {
-                                val chosen = manualModelInput.trim()
-                                val previousModelId = modelId
-                                modelId = chosen
-                                showModelPicker = false
-                                scope.launch {
-                                    try {
-                                        graph.aiSettings.saveModel(provider, chosen)
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        modelId = previousModelId
-                                        modelError = error.message ?: context.getString(R.string.ai_error_generic)
-                                    }
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                        ) {
-                            Text(stringResource(R.string.save))
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                if (filteredModels.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.ai_models_empty),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (modelFilter.isNotBlank()) {
-                                Button(
-                                    onClick = {
-                                        val chosen = modelFilter.trim()
-                                        modelId = chosen
-                                        showModelPicker = false
-                                        scope.launch {
-                                            try {
-                                                graph.aiSettings.saveModel(provider, chosen)
-                                            } catch (_: Exception) {}
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                ) {
-                                    Text("Utiliser \"$modelFilter\"")
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(filteredModels, key = { it.id }) { model ->
-                            val isSelected = modelId == model.id
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                        else Color.Transparent,
-                                    )
-                                    .clickable {
-                                        val previousModelId = modelId
-                                        modelId = model.id
-                                        modelError = null
-                                        showModelPicker = false
-                                        scope.launch {
-                                            try {
-                                                graph.aiSettings.saveModel(provider, model.id)
-                                            } catch (error: CancellationException) {
-                                                throw error
-                                            } catch (error: Exception) {
-                                                modelId = previousModelId
-                                                modelError = error.message ?: context.getString(R.string.ai_error_generic)
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = isSelected, onClick = null)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text(
-                                            model.displayName,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (model.isRecommended) {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                                shape = RoundedCornerShape(4.dp),
-                                            ) {
-                                                Text(
-                                                    "★ Recommandé",
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (model.id != model.displayName) {
-                                        Text(
-                                            model.id,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (!model.description.isNullOrBlank()) {
-                                        Text(
-                                            model.description.orEmpty(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

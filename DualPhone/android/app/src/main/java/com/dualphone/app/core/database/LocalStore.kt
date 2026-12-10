@@ -92,6 +92,9 @@ interface LocalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBlock(entity: BlockedEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreBlocks(rows: List<BlockedEntity>)
+
     @Query("DELETE FROM blocked_numbers WHERE normalized = :number")
     suspend fun deleteBlock(number: String)
 
@@ -101,8 +104,14 @@ interface LocalDao {
     @Query("SELECT * FROM speed_dial WHERE slot = :slot")
     suspend fun speed(slot: Int): SpeedDialEntity?
 
+    @Query("SELECT * FROM speed_dial")
+    suspend fun speedNow(): List<SpeedDialEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSpeed(entity: SpeedDialEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreSpeed(rows: List<SpeedDialEntity>)
 
     @Query("DELETE FROM speed_dial WHERE slot = :slot")
     suspend fun clearSpeed(slot: Int)
@@ -116,6 +125,9 @@ interface LocalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFavorite(entity: FavoriteOrderEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreFavorites(rows: List<FavoriteOrderEntity>)
+
     @Query("DELETE FROM favorite_order")
     suspend fun clearFavorites()
 
@@ -127,6 +139,9 @@ interface LocalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSim(entity: ContactSimEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreContactSims(rows: List<ContactSimEntity>)
 
     @Query("DELETE FROM contact_sim WHERE contactId = :id")
     suspend fun clearSim(id: Long)
@@ -140,14 +155,26 @@ interface LocalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAllowed(entity: AllowedEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreAllowed(rows: List<AllowedEntity>)
+
     @Query("DELETE FROM allowed_numbers WHERE normalized = :number")
     suspend fun deleteAllowed(number: String)
 
     @Query("SELECT * FROM blocked_call_logs ORDER BY at DESC")
     fun observeBlockedCalls(): Flow<List<BlockedCallEntity>>
 
+    @Query("SELECT * FROM blocked_call_logs")
+    suspend fun blockedCallsNow(): List<BlockedCallEntity>
+
+    @Query("SELECT COUNT(*) FROM blocked_call_logs WHERE number = :number AND at = :at AND reason = :reason")
+    suspend fun blockedCallExists(number: String, at: Long, reason: String): Int
+
     @Insert
     suspend fun insertBlockedCall(entity: BlockedCallEntity)
+
+    @Query("SELECT * FROM caller_directory")
+    suspend fun callersNow(): List<CallerEntryEntity>
 
     @Query("DELETE FROM blocked_call_logs WHERE id = :id")
     suspend fun deleteBlockedCall(id: Long)
@@ -163,6 +190,9 @@ interface LocalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCaller(entity: CallerEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restoreCallers(rows: List<CallerEntryEntity>)
 
     @Query("DELETE FROM caller_directory WHERE `key` = :key")
     suspend fun deleteCaller(key: String)

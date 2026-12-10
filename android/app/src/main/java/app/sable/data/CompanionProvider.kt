@@ -4,9 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
-import android.os.Binder
 import android.os.Bundle
-import android.os.Process
 import app.sable.SableApp
 import app.sable.domain.CallerContextExtractor
 import app.sable.telephony.Addresses
@@ -194,7 +192,6 @@ class CompanionProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        enforceCompanionCaller()
         return runBlocking(Dispatchers.IO) {
             when (method) {
                 CompanionContract.GET_APPEARANCE -> {
@@ -380,18 +377,6 @@ class CompanionProvider : ContentProvider() {
             if (category != null) putString(CompanionContract.KEY_CATEGORY, category)
             putBoolean(CompanionContract.KEY_IS_SPAM, isSpam)
             if (clueSource != null) putString(CompanionContract.KEY_CLUE_SOURCE, clueSource)
-        }
-    }
-
-    private fun enforceCompanionCaller() {
-        val ctx = requireNotNull(context)
-        val callerUid = Binder.getCallingUid()
-        if (callerUid == Process.myUid()) return
-        // Les deux APK sont signés par des certificats distincts : la signature ne peut pas
-        // servir de garde. On autorise uniquement le paquet DualPhone, non usurpable sous Android.
-        val packages = ctx.packageManager.getPackagesForUid(callerUid).orEmpty()
-        if ("com.dualphone.app" !in packages) {
-            throw SecurityException("Only the DualPhone companion package may access this provider.")
         }
     }
 

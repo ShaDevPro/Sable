@@ -83,7 +83,8 @@ class BackupManager(
                     .put("address", message.address)
                     .put("isMms", message.isMms)
                     .put("read", message.read)
-                    .put("starred", message.starred),
+                    .put("starred", message.starred)
+                    .put("pinned", message.pinned),
             )
         }
         root.put("conversations", conversations)
@@ -104,7 +105,7 @@ class BackupManager(
                     addressKey = key,
                     title = item.optString("title", key),
                     snippet = item.optString("snippet"),
-                    timestamp = item.optLong("timestamp"),
+                    timestamp = item.optLong("timestamp").takeIf { it > 0L } ?: System.currentTimeMillis(),
                     category = item.optString("category", "PERSONAL"),
                     pinned = item.optBoolean("pinned"),
                     archived = item.optBoolean("archived"),
@@ -121,19 +122,30 @@ class BackupManager(
             val item = messages.getJSONObject(i)
             val conversationId = idMap[item.getLong("conversationId")] ?: continue
             val body = item.optString("body")
+            val timestamp = item.optLong("timestamp").takeIf { it > 0L } ?: 0L
+            val direction = item.optString("direction", "in")
+            if (db.messages().countDuplicate(conversationId, timestamp, direction, body) > 0) continue
+            val read = item.optBoolean("read", true)
             db.messages().insert(
                 MessageEntity(
                     conversationId = conversationId,
                     body = body,
                     bodyNorm = app.sable.domain.ArabicNormalizer.normalize(body),
-                    timestamp = item.optLong("timestamp"),
-                    direction = item.optString("direction", "in"),
+                    timestamp = timestamp,
+                    direction = direction,
                     status = item.optString("status", "received"),
                     address = item.optString("address"),
                     isMms = item.optBoolean("isMms"),
-                    read = item.optBoolean("read", true),
+                    read = read,
                     starred = item.optBoolean("starred"),
+                    pinned = item.optBoolean("pinned"),
                 ),
+            )
+            db.conversations().recordImportedMessage(
+                conversationId,
+                timestamp,
+                body.take(120),
+                if (direction == "in" && !read) 1 else 0,
             )
             count++
         }
@@ -152,7 +164,7 @@ class BackupManager(
             val node = nodes.item(i).attributes
             val address = node.getNamedItem("address")?.nodeValue ?: continue
             val body = node.getNamedItem("body")?.nodeValue.orEmpty()
-            val date = node.getNamedItem("date")?.nodeValue?.toLongOrNull() ?: System.currentTimeMillis()
+            val date = node.getNamedItem("date")?.nodeValue?.toLongOrNull() ?: 0L
             val type = node.getNamedItem("type")?.nodeValue
             val key = app.sable.telephony.Addresses.key(listOf(address))
             val existing = db.conversations().byKey(key)
@@ -164,17 +176,26 @@ class BackupManager(
                     timestamp = date,
                 ),
             )
+            val direction = if (type == "2") "out" else "in"
+            val read = node.getNamedItem("read")?.nodeValue != "0"
+            if (db.messages().countDuplicate(conversationId, date, direction, body) > 0) continue
             db.messages().insert(
                 MessageEntity(
                     conversationId = conversationId,
                     body = body,
                     bodyNorm = app.sable.domain.ArabicNormalizer.normalize(body),
                     timestamp = date,
-                    direction = if (type == "2") "out" else "in",
+                    direction = direction,
                     status = if (type == "2") "sent" else "received",
                     address = address,
-                    read = node.getNamedItem("read")?.nodeValue != "0",
+                    read = read,
                 ),
+            )
+            db.conversations().recordImportedMessage(
+                conversationId,
+                date,
+                body.take(120),
+                if (direction == "in" && !read) 1 else 0,
             )
             count++
         }

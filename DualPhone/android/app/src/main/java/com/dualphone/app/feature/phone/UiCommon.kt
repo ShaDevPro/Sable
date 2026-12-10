@@ -64,7 +64,7 @@ fun CopyrightFooter(
     val footerModifier = if (includeNavPadding) Modifier.navigationBarsPadding() else Modifier
     Surface(color = containerColor, modifier = modifier) {
         Text(
-            text = "© 2026 S.H.A dev · Apache-2.0",
+            text = "© 2026 S.H.A. dev",
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
@@ -96,6 +96,9 @@ fun messageText(message: UserMessage): String = when (message) {
     UserMessage.UNBLOCKED -> stringResource(R.string.msg_unblocked)
     UserMessage.DELETED -> stringResource(R.string.msg_deleted)
     UserMessage.IMPORT_OK -> stringResource(R.string.msg_import_ok)
+    UserMessage.IMPORT_EMPTY -> stringResource(R.string.msg_import_empty)
+    UserMessage.IMPORT_PERMISSION -> stringResource(R.string.msg_import_permission)
+    UserMessage.IMPORT_FAILED -> stringResource(R.string.msg_import_failed)
     UserMessage.EXPORT_EMPTY -> stringResource(R.string.msg_export_empty)
     UserMessage.RESTORE_DONE -> stringResource(R.string.msg_restore)
     UserMessage.MERGE_DONE -> stringResource(R.string.msg_merge_ok)

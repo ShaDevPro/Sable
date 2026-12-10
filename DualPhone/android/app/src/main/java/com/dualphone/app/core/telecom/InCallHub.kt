@@ -4,21 +4,30 @@ import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.DisconnectCause
 import android.telecom.VideoProfile
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import com.dualphone.app.core.callerid.CallerIdResolver
 import com.dualphone.app.core.common.AudioRouteKind
 import com.dualphone.app.core.common.CallCapabilities
+import com.dualphone.app.core.common.CallFeedbackState
+import com.dualphone.app.core.common.CallVibrationEvent
 import com.dualphone.app.core.common.CallerBadge
 import com.dualphone.app.core.common.InCallSnapshot
 import com.dualphone.app.core.common.LiveCall
 import com.dualphone.app.core.common.LiveCallState
+import com.dualphone.app.core.common.evaluateCallFeedback
 import com.dualphone.app.core.common.isProximityEligibleCall
 import com.dualphone.app.core.common.isCallWaiting
 import com.dualphone.app.core.common.resolveNormalAudioRoute
 import com.dualphone.app.core.common.shouldUseProximityScreenOff
+import com.dualphone.app.core.prefs.PreferencesRepository
 import com.dualphone.app.notify.CallNotifier
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -60,9 +69,22 @@ class InCallHub @Inject constructor(
     private val callerId: CallerIdResolver,
     private val telecom: TelecomGateway,
     private val notifier: CallNotifier,
+    private val prefs: PreferencesRepository,
     @ApplicationContext context: Context,
 ) : InCallSession {
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    @Volatile private var vibrateOnAnswer = false
+    @Volatile private var vibrateOnHangup = false
+
+    init {
+        scope.launch {
+            prefs.preferences.collect { user ->
+                vibrateOnAnswer = user.vibrateOnAnswer
+                vibrateOnHangup = user.vibrateOnHangup
+            }
+        }
+    }
     @Suppress("DEPRECATION")
     private val proximityWakeLock = context.getSystemService(PowerManager::class.java)
         ?.takeIf { it.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) }
@@ -93,10 +115,19 @@ class InCallHub @Inject constructor(
     fun onAdded(call: Call) {
         val id = idOf(call)
         if (calls.containsKey(id)) return
-        val tracked = Tracked(id, call)
+        val tracked = Tracked(id, call).apply {
+            feedbackState = evaluateCallFeedback(CallFeedbackState(), mapState(call.state)).first
+        }
         calls[id] = tracked
         call.registerCallback(object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
+                val (nextFeedback, event) = evaluateCallFeedback(tracked.feedbackState, mapState(state))
+                tracked.feedbackState = nextFeedback
+                when (event) {
+                    CallVibrationEvent.ANSWERED -> if (vibrateOnAnswer) triggerCallVibration(event)
+                    CallVibrationEvent.ENDED -> if (vibrateOnHangup) triggerCallVibration(event)
+                    CallVibrationEvent.NONE -> Unit
+                }
                 if (state != Call.STATE_RINGING) {
                     notifier.cancel(call)
                 } else {
@@ -299,7 +330,7 @@ class InCallHub @Inject constructor(
             }
             if (fast?.fromContacts != true && tracked.name.isNullOrBlank() && !tracked.onlineLookupAttempted) {
                 tracked.onlineLookupAttempted = true
-                val online = callerId.resolveOnlineIfUnknown(number)
+                val online = callerId.resolveOnlineIfUnknown(number, simSlot(details))
                 if (online != null && online.name != null) {
                     withContext(Dispatchers.Main.immediate) {
                         tracked.name = online.name
@@ -320,6 +351,30 @@ class InCallHub @Inject constructor(
         val contact = if (Build.VERSION.SDK_INT >= 30) details?.contactDisplayName?.toString().orEmpty() else ""
         val verif = if (Build.VERSION.SDK_INT >= 30) details?.callerNumberVerificationStatus ?: 0 else 0
         return "$number|$cnap|$contact|$verif"
+    }
+
+    private fun simSlot(details: Call.Details?): Int? {
+        val handle = details?.accountHandle ?: return null
+        val subscriptionId = try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                appContext.getSystemService(TelephonyManager::class.java)?.getSubscriptionId(handle)
+            } else {
+                handle.id.toIntOrNull() ?: handle.id.takeLastWhile(Char::isDigit).toIntOrNull()
+            }
+        } catch (error: SecurityException) {
+            android.util.Log.w("CallerId", "SIM account unavailable: ${error.javaClass.simpleName}")
+            null
+        } ?: return null
+        val activeSubscriptions = try {
+            appContext.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
+        } catch (error: SecurityException) {
+            android.util.Log.w("CallerId", "SIM list unavailable: ${error.javaClass.simpleName}")
+            emptyList()
+        }
+        return activeSubscriptions
+            .firstOrNull { it.subscriptionId == subscriptionId }
+            ?.simSlotIndex
+            ?.takeIf { it in 0..1 }
     }
 
     private fun foreground(): Call? {
@@ -385,6 +440,24 @@ class InCallHub @Inject constructor(
         proximityWakeLock?.takeIf { it.isHeld }?.release()
     }
 
+    private fun triggerCallVibration(event: CallVibrationEvent) {
+        val durationMs = when (event) {
+            CallVibrationEvent.ANSWERED -> 60L
+            CallVibrationEvent.ENDED -> 45L
+            CallVibrationEvent.NONE -> return
+        }
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                appContext.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.getSystemService(Vibrator::class.java)
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+
     private fun idOf(call: Call) = System.identityHashCode(call).toString()
 
     private class Tracked(val id: String, val call: Call) {
@@ -396,6 +469,7 @@ class InCallHub @Inject constructor(
         var resolveJob: Job? = null
         var remoteWaiting: Boolean = false
         var forwarded: Boolean = false
+        var feedbackState: CallFeedbackState = CallFeedbackState()
 
         fun toLive(isWaiting: Boolean = false): LiveCall {
             val details = call.details

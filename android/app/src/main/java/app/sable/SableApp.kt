@@ -12,6 +12,7 @@ import app.sable.data.CompanionContract
 import app.sable.data.SharedBlockCache
 import app.sable.data.SettingsStore
 import app.sable.data.Vault
+import app.sable.data.OnlineCallerIdClient
 import app.sable.db.SableDatabase
 import app.sable.db.TemplateEntity
 import app.sable.telephony.Messaging
@@ -124,7 +125,8 @@ class AppGraph(context: Context) {
     val db: SableDatabase = SableDatabase.create(app)
     val settings = SettingsStore(app)
     val vault = Vault(app)
-    val aiSettings = AiSettingsStore(app, vault)
+    val onlineCallerId = OnlineCallerIdClient()
+    val aiSettings = AiSettingsStore(app)
     val ai = AiAssistant()
     val backup = BackupManager(app, db)
     val messaging = Messaging(app, db, settings, vault, scope)
@@ -133,6 +135,10 @@ class AppGraph(context: Context) {
     var pendingRecipientAddress: String? = null
     var composeNumbers: String = ""
     var composeBody: String = ""
+
+    init {
+        scope.launch { aiSettings.clearLegacySettings() }
+    }
 
     fun scheduleBackup(days: Int) {
         val work = WorkManager.getInstance(app)

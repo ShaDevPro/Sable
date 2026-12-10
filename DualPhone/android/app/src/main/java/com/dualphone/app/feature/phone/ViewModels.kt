@@ -3,7 +3,11 @@ package com.dualphone.app.feature.phone
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
 import android.content.Context
+import com.dualphone.app.core.backup.BackupException
+import com.dualphone.app.core.backup.BackupManager
+import com.dualphone.app.core.backup.BackupOptions
 import com.dualphone.app.core.companion.CompanionBridge
 import com.dualphone.app.core.companion.SharedBlockPolicy
 import com.dualphone.app.core.common.AccountKind
@@ -73,11 +77,14 @@ import com.dualphone.app.core.telecom.TelecomGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
+import java.io.IOException
+import java.security.GeneralSecurityException
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -86,11 +93,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONException
 
 enum class UserMessage {
     COPIED, PASTED, CLIPBOARD_EMPTY, CALL_NEEDS_ROLE, CALL_FAILED,
     CALL_PERMISSION, CALL_LOG_WRITE_PERMISSION, SPEED_EMPTY, SAVED, SAVE_EMPTY, SAVE_FAILED, BLOCKED, UNBLOCKED,
-    DELETED, IMPORT_OK, EXPORT_EMPTY, RESTORE_DONE, MERGE_DONE, MERGE_FAILED,
+    DELETED, IMPORT_OK, IMPORT_EMPTY, IMPORT_PERMISSION, IMPORT_FAILED, EXPORT_EMPTY, RESTORE_DONE, MERGE_DONE, MERGE_FAILED,
     SYNC_ASKED, SYNC_UNAVAILABLE, INVALID_BIRTHDAY,
 }
 
@@ -102,6 +110,9 @@ class ShellViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val preferences = prefs.preferences.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
+
+    /** Flux brut, sans valeur initiale : permet de distinguer « pas encore lu sur disque ». */
+    val preferencesFlow: Flow<UserPreferences> = prefs.preferences
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch {
         prefs.setTheme(mode)
@@ -118,6 +129,8 @@ class ShellViewModel @Inject constructor(
     fun setNameOrder(order: NameOrder) = viewModelScope.launch { prefs.setNameOrder(order) }
     fun setSortByFamily(value: Boolean) = viewModelScope.launch { prefs.setSortByFamily(value) }
     fun setHaptics(value: Boolean) = viewModelScope.launch { prefs.setHaptics(value) }
+    fun setVibrateOnAnswer(value: Boolean) = viewModelScope.launch { prefs.setVibrateOnAnswer(value) }
+    fun setVibrateOnHangup(value: Boolean) = viewModelScope.launch { prefs.setVibrateOnHangup(value) }
     fun setCallerIdEnabled(value: Boolean) = viewModelScope.launch { prefs.setCallerIdEnabled(value) }
     fun setCallerIdOnline(value: Boolean) = viewModelScope.launch { prefs.setCallerIdOnline(value) }
 
@@ -162,6 +175,9 @@ class ShellViewModel @Inject constructor(
 
     suspend fun screeningPinMatches(pin: String) = prefs.screeningPinMatches(pin)
     fun finishOnboarding() = viewModelScope.launch { prefs.setOnboardingDone(true) }
+
+    /** Marque le splash de première installation comme déjà vu (il ne réapparaît plus ensuite). */
+    fun finishSplash() = viewModelScope.launch { prefs.setSplashSeen(true) }
 }
 
 @HiltViewModel
@@ -637,7 +653,10 @@ class ContactDetailViewModel @Inject constructor(
             else -> _messages.emit(UserMessage.CALL_FAILED)
         }
     }
-    suspend fun vcard(): String = directory.exportVcf(listOf(contactId))
+    suspend fun vcard(): String {
+        if (!directory.canRead()) throw SecurityException("Contact read permission is missing.")
+        return directory.exportVcf(listOf(contactId))
+    }
 }
 
 @HiltViewModel
@@ -947,9 +966,73 @@ class ImportViewModel @Inject constructor(
 ) : ViewModel() {
     private val _messages = MutableSharedFlow<UserMessage>(extraBufferCapacity = 1)
     val messages = _messages.asSharedFlow()
+    private val _importCounts = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    val importCounts = _importCounts.asSharedFlow()
+
     fun import(text: String, account: com.dualphone.app.core.common.AccountRef?) = viewModelScope.launch {
-        val count = directory.importVcf(text, account)
-        _messages.emit(if (count > 0) UserMessage.IMPORT_OK else UserMessage.SAVE_FAILED)
+        if (!directory.canWrite()) {
+            _messages.emit(UserMessage.IMPORT_PERMISSION)
+            return@launch
+        }
+        if (text.isBlank()) {
+            _messages.emit(UserMessage.IMPORT_EMPTY)
+            return@launch
+        }
+        try {
+            val count = directory.importVcf(text, account)
+            if (count > 0) _importCounts.emit(count) else _messages.emit(UserMessage.IMPORT_EMPTY)
+        } catch (error: SecurityException) {
+            _messages.emit(UserMessage.IMPORT_PERMISSION)
+        } catch (error: IOException) {
+            _messages.emit(UserMessage.IMPORT_FAILED)
+        } catch (error: IllegalArgumentException) {
+            _messages.emit(UserMessage.IMPORT_FAILED)
+        }
     }
+
+    fun reportReadFailure(permissionDenied: Boolean) = viewModelScope.launch {
+        _messages.emit(if (permissionDenied) UserMessage.IMPORT_PERMISSION else UserMessage.IMPORT_FAILED)
+    }
+
     suspend fun export(ids: List<Long>): String = directory.exportVcf(ids)
+}
+
+data class BackupUiState(
+    val running: Boolean = false,
+    val count: Int? = null,
+    val errorCode: String? = null,
+)
+
+@HiltViewModel
+class BackupViewModel @Inject constructor(
+    private val backup: BackupManager,
+) : ViewModel() {
+    val state = MutableStateFlow(BackupUiState())
+
+    fun export(uri: Uri, passphrase: String?, options: BackupOptions) = run {
+        backup.exportJson(uri, passphrase, options)
+    }
+
+    fun import(uri: Uri, passphrase: String?, includeCallLog: Boolean) = run {
+        backup.import(uri, passphrase, includeCallLog)
+    }
+
+    private fun run(operation: suspend () -> Int) = viewModelScope.launch {
+        state.value = BackupUiState(running = true)
+        try {
+            state.value = BackupUiState(count = operation())
+        } catch (error: BackupException) {
+            state.value = BackupUiState(errorCode = error.code)
+        } catch (error: SecurityException) {
+            state.value = BackupUiState(errorCode = BackupManager.ERROR_PERMISSION)
+        } catch (error: IOException) {
+            state.value = BackupUiState(errorCode = BackupManager.ERROR_WRITE)
+        } catch (error: GeneralSecurityException) {
+            state.value = BackupUiState(errorCode = BackupManager.ERROR_BAD_PASSWORD)
+        } catch (error: JSONException) {
+            state.value = BackupUiState(errorCode = BackupManager.ERROR_INVALID_FILE)
+        } catch (error: IllegalArgumentException) {
+            state.value = BackupUiState(errorCode = BackupManager.ERROR_INVALID_FILE)
+        }
+    }
 }

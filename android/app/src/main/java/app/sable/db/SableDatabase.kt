@@ -177,19 +177,19 @@ interface ConversationDao {
     @Query(
         """
         SELECT * FROM conversations
-        WHERE archived = 0 AND spam = 0 AND blocked = 0 AND snoozeUntil <= :now
+        WHERE archived = 0 AND spam = 0 AND blocked = 0 AND privateLocked = 0 AND snoozeUntil <= :now
         ORDER BY pinned DESC, timestamp DESC
         """,
     )
     fun observeInbox(now: Long): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE blocked = 1 ORDER BY timestamp DESC")
+    @Query("SELECT * FROM conversations WHERE blocked = 1 AND privateLocked = 0 ORDER BY timestamp DESC")
     fun observeBlocked(): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE archived = 1 ORDER BY timestamp DESC")
+    @Query("SELECT * FROM conversations WHERE archived = 1 AND privateLocked = 0 ORDER BY timestamp DESC")
     fun observeArchived(): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE spam = 1 ORDER BY timestamp DESC")
+    @Query("SELECT * FROM conversations WHERE spam = 1 AND privateLocked = 0 ORDER BY timestamp DESC")
     fun observeSpam(): Flow<List<ConversationEntity>>
 
     @Query("SELECT * FROM conversations WHERE privateLocked = 1 ORDER BY timestamp DESC")
@@ -204,7 +204,18 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE addressKey = :key LIMIT 1")
     suspend fun byKey(key: String): ConversationEntity?
 
-    @Query("SELECT * FROM conversations ORDER BY timestamp DESC LIMIT :limit")
+    @Query(
+        """
+        UPDATE conversations
+        SET timestamp = CASE WHEN :timestamp > timestamp THEN :timestamp ELSE timestamp END,
+            snippet = CASE WHEN :timestamp >= timestamp THEN :snippet ELSE snippet END,
+            unreadCount = unreadCount + :unreadDelta
+        WHERE id = :id
+        """,
+    )
+    suspend fun recordImportedMessage(id: Long, timestamp: Long, snippet: String, unreadDelta: Int)
+
+    @Query("SELECT * FROM conversations WHERE privateLocked = 0 ORDER BY timestamp DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<ConversationEntity>
 
     @Query("SELECT * FROM conversations WHERE snoozeUntil > 0 AND snoozeUntil <= :now")
@@ -225,14 +236,20 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations")
     suspend fun all(): List<ConversationEntity>
 
-    @Query("SELECT COALESCE(SUM(unreadCount), 0) FROM conversations WHERE spam = 0 AND blocked = 0")
+    @Query("SELECT COALESCE(SUM(unreadCount), 0) FROM conversations WHERE spam = 0 AND blocked = 0 AND privateLocked = 0")
     suspend fun totalUnreadCount(): Int
 }
+
+/** Nombre total de messages par conversation — alimente le compteur affiché dans la liste (philosophie « compteur » de DualPhone). */
+data class ConversationMessageCount(val conversationId: Long, val count: Int)
 
 @Dao
 interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY timestamp DESC, id DESC")
     fun paging(id: Long): PagingSource<Int, MessageEntity>
+
+    @Query("SELECT conversationId, COUNT(*) AS count FROM messages GROUP BY conversationId")
+    fun observeCounts(): Flow<List<ConversationMessageCount>>
 
     @Query("SELECT * FROM messages WHERE id = :id")
     suspend fun get(id: Long): MessageEntity?
@@ -252,6 +269,17 @@ interface MessageDao {
     @Query("SELECT COUNT(*) FROM messages WHERE telephonyId = :telephonyId AND telephonyKind = :kind")
     suspend fun countTelephony(telephonyId: Long, kind: String): Int
 
+    @Query(
+        """
+        SELECT COUNT(*) FROM messages
+        WHERE conversationId = :conversationId
+          AND timestamp = :timestamp
+          AND direction = :direction
+          AND body = :body
+        """,
+    )
+    suspend fun countDuplicate(conversationId: Long, timestamp: Long, direction: String, body: String): Int
+
     @Insert
     suspend fun insert(entity: MessageEntity): Long
 
@@ -263,6 +291,12 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE conversationId = :id")
     suspend fun forConversation(id: Long): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE timestamp <= 0 ORDER BY conversationId ASC, id ASC")
+    suspend fun invalidTimestamps(): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE telephonyKind = 'sms' AND telephonyId IS NOT NULL ORDER BY telephonyId ASC, id ASC")
+    suspend fun allWithSmsTelephonyId(): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE conversationId = :id ORDER BY timestamp DESC LIMIT 50")
     suspend fun recent(id: Long): List<MessageEntity>
@@ -294,7 +328,7 @@ interface MessageDao {
           AND (:linkOnly = 0 OR m.body LIKE '%http%')
           AND (:category = '' OR c.category = :category OR IFNULL(c.categoryOverride, '') = :category)
           AND (:sub = -999 OR m.subscriptionId = :sub)
-          AND (:includePrivate = 1 OR c.privateLocked = 0)
+          AND c.privateLocked = 0
         ORDER BY m.timestamp DESC
         LIMIT 200
         """,
@@ -308,7 +342,6 @@ interface MessageDao {
         linkOnly: Int,
         category: String,
         sub: Int,
-        includePrivate: Int,
     ): List<MessageEntity>
 
     @Query(
@@ -323,7 +356,7 @@ interface MessageDao {
           AND (:norm = '' OR m.bodyNorm LIKE '%' || :norm || '%' ESCAPE '\')
           AND (:category = '' OR c.category = :category OR IFNULL(c.categoryOverride, '') = :category)
           AND (:sub = -999 OR m.subscriptionId = :sub)
-          AND (:includePrivate = 1 OR c.privateLocked = 0)
+          AND c.privateLocked = 0
         ORDER BY m.timestamp DESC
         LIMIT 200
         """,
@@ -337,7 +370,6 @@ interface MessageDao {
         linkOnly: Int,
         category: String,
         sub: Int,
-        includePrivate: Int,
     ): List<MessageEntity>
 
     @Query(
@@ -419,7 +451,7 @@ interface LabelDao {
         """
         SELECT c.* FROM conversations c
         JOIN conversation_labels cl ON cl.conversationId = c.id
-        WHERE cl.labelId = :labelId
+        WHERE cl.labelId = :labelId AND c.privateLocked = 0
         ORDER BY c.timestamp DESC
         """,
     )

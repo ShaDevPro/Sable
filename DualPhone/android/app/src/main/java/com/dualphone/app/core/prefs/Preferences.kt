@@ -50,6 +50,8 @@ private fun hashPin(pin: String, salt: ByteArray): String {
 
 class PreferencesRepository(private val store: DataStore<Preferences>) {
     val preferences: Flow<UserPreferences> = store.data.map { prefs -> prefs.toUser() }
+    val onlineCallerIdEnabled: Flow<Boolean> =
+        store.data.map { it[Keys.ONLINE_CALLER_ID_ENABLED] ?: false }
 
     suspend fun setTheme(mode: ThemeMode) = store.edit { it[Keys.THEME] = mode.name }
     suspend fun setLanguage(language: AppLanguage) = store.edit { it[Keys.LANGUAGE] = language.name }
@@ -67,11 +69,40 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         it[Keys.SILENT_END] = endMin.coerceIn(0, 24 * 60 - 1)
     }
     suspend fun setOnboardingDone(value: Boolean) = store.edit { it[Keys.ONBOARDING] = value }
+    suspend fun setSplashSeen(value: Boolean) = store.edit { it[Keys.SPLASH_SEEN] = value }
     suspend fun setHaptics(value: Boolean) = store.edit { it[Keys.HAPTICS] = value }
+    suspend fun setVibrateOnAnswer(value: Boolean) = store.edit { it[Keys.VIBRATE_ON_ANSWER] = value }
+    suspend fun setVibrateOnHangup(value: Boolean) = store.edit { it[Keys.VIBRATE_ON_HANGUP] = value }
     suspend fun setCallerIdEnabled(value: Boolean) = store.edit { it[Keys.CALLER_ID_ENABLED] = value }
     suspend fun setCallerIdOnline(value: Boolean) = store.edit { it[Keys.CALLER_ID_ONLINE] = value }
+    suspend fun setOnlineCallerIdEnabled(value: Boolean) =
+        store.edit { it[Keys.ONLINE_CALLER_ID_ENABLED] = value }
     suspend fun setQuickReplies(replies: List<String>) = store.edit {
         it[Keys.QUICK_REPLIES] = replies.map(String::trim).filter(String::isNotEmpty).joinToString(REPLY_SEPARATOR)
+    }
+
+    suspend fun restore(preferences: UserPreferences) = store.edit {
+        it[Keys.THEME] = preferences.themeMode.name
+        it[Keys.LANGUAGE] = preferences.language.name
+        it[Keys.NAME_ORDER] = preferences.nameOrder.name
+        it[Keys.SORT_FAMILY] = preferences.sortByFamily
+        if (preferences.preferredSubscriptionId == null) it.remove(Keys.PREFERRED_SIM)
+        else it[Keys.PREFERRED_SIM] = preferences.preferredSubscriptionId
+        it[Keys.BLOCK_MODE] = preferences.blockMode.name
+        it[Keys.SILENT_ENABLED] = preferences.silentEnabled
+        it[Keys.SILENT_START] = preferences.silentStartMin.coerceIn(0, 24 * 60 - 1)
+        it[Keys.SILENT_END] = preferences.silentEndMin.coerceIn(0, 24 * 60 - 1)
+        it[Keys.ONBOARDING] = preferences.onboardingDone
+        it[Keys.SPLASH_SEEN] = preferences.splashSeen
+        it[Keys.HAPTICS] = preferences.haptics
+        it[Keys.VIBRATE_ON_ANSWER] = preferences.vibrateOnAnswer
+        it[Keys.VIBRATE_ON_HANGUP] = preferences.vibrateOnHangup
+        it[Keys.QUICK_REPLIES] = preferences.quickReplies
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .joinToString(REPLY_SEPARATOR)
+        it[Keys.CALLER_ID_ENABLED] = preferences.callerIdEnabled
+        it[Keys.CALLER_ID_ONLINE] = preferences.callerIdOnline
     }
 
     /** Verrouillage de la partie filtrage : true si un code PIN à 6 chiffres est défini. */
@@ -109,7 +140,10 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         silentStartMin = this[Keys.SILENT_START] ?: 22 * 60,
         silentEndMin = this[Keys.SILENT_END] ?: 7 * 60,
         onboardingDone = this[Keys.ONBOARDING] ?: false,
+        splashSeen = this[Keys.SPLASH_SEEN] ?: false,
         haptics = this[Keys.HAPTICS] ?: true,
+        vibrateOnAnswer = this[Keys.VIBRATE_ON_ANSWER] ?: false,
+        vibrateOnHangup = this[Keys.VIBRATE_ON_HANGUP] ?: false,
         quickReplies = this[Keys.QUICK_REPLIES]
             ?.takeIf { it.isNotEmpty() }
             ?.split(REPLY_SEPARATOR)
@@ -130,10 +164,14 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val SILENT_START = intPreferencesKey("silent_start_min")
         val SILENT_END = intPreferencesKey("silent_end_min")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
+        val SPLASH_SEEN = booleanPreferencesKey("splash_seen")
         val HAPTICS = booleanPreferencesKey("haptics")
+        val VIBRATE_ON_ANSWER = booleanPreferencesKey("vibrate_on_answer")
+        val VIBRATE_ON_HANGUP = booleanPreferencesKey("vibrate_on_hangup")
         val QUICK_REPLIES = stringPreferencesKey("quick_replies")
         val CALLER_ID_ENABLED = booleanPreferencesKey("caller_id_enabled")
         val CALLER_ID_ONLINE = booleanPreferencesKey("caller_id_online")
+        val ONLINE_CALLER_ID_ENABLED = booleanPreferencesKey("online_caller_id_enabled")
         val SCREENING_PIN_SALT = stringPreferencesKey("screening_pin_salt")
         val SCREENING_PIN_HASH = stringPreferencesKey("screening_pin_hash")
     }

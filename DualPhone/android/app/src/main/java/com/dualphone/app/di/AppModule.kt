@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import com.dualphone.app.core.callerid.AndroidCallerIdResolver
 import com.dualphone.app.core.callerid.CallerIdResolver
+import com.dualphone.app.core.callerid.OnlineCallerIdClient
 import com.dualphone.app.core.contacts.AndroidContactsRepository
 import com.dualphone.app.core.contacts.ContactDirectory
 import com.dualphone.app.core.contacts.PhoneIndexSource
@@ -71,6 +72,7 @@ object AppModule {
     @Provides @Singleton fun directory(repo: AndroidContactsRepository): ContactDirectory = repo
     @Provides @Singleton fun index(repo: AndroidContactsRepository): PhoneIndexSource = repo
     @Provides @Singleton fun callerId(impl: AndroidCallerIdResolver): CallerIdResolver = impl
+    @Provides @Singleton fun onlineCallerIdClient() = OnlineCallerIdClient()
     @Provides @Singleton fun telecom(impl: AndroidTelecomGateway): TelecomGateway = impl
     @Provides @Singleton fun callLog(impl: AndroidCallLogSource): CallLogSource = impl
     @Provides @Singleton fun session(impl: InCallHub): InCallSession = impl

@@ -336,10 +336,11 @@ class AndroidContactsRepository @Inject constructor(
     }
 
     override suspend fun exportVcf(ids: List<Long>): String = withContext(Dispatchers.IO) {
-        if (!canRead()) return@withContext ""
+        if (ids.isEmpty() || !canRead()) return@withContext ""
+        val summaries = loadSummaries().associateBy { it.id }
         buildString {
             ids.distinct().forEach { id ->
-                val lookup = loadSummaries().firstOrNull { it.id == id }?.lookupKey
+                val lookup = summaries[id]?.lookupKey
                 val system = lookup?.let { systemVCard(it) }
                 if (!system.isNullOrBlank()) {
                     append(system.trim()).append("\r\n")
@@ -353,12 +354,57 @@ class AndroidContactsRepository @Inject constructor(
     override suspend fun importVcf(text: String, account: AccountRef?): Int = withContext(Dispatchers.IO) {
         if (!canWrite()) return@withContext 0
         val drafts = VCard.parse(text)
+        val seen = mutableSetOf<String>()
+        if (canRead()) {
+            loadSummaries().forEach { summary ->
+                details(summary.id)?.let { seen += vcardFingerprint(it) }
+            }
+        }
         var count = 0
         drafts.forEach { draft ->
+            val fingerprint = vcardFingerprint(draft)
+            if (fingerprint.isNotEmpty() && !seen.add(fingerprint)) return@forEach
             val withAccount = draft.copy(account = account ?: draft.account)
             if (save(withAccount) is SaveResult.Saved) count++
         }
         count
+    }
+
+    private fun vcardFingerprint(draft: ContactDraft): String {
+        val name = listOf(draft.prefix, draft.givenName, draft.middleName, draft.familyName, draft.suffix, draft.company)
+            .joinToString(" ") { it.trim().lowercase() }
+            .trim()
+        val phones = draft.phones.map { PhoneNumbers.comparisonKey(it.number) }
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
+        val emails = draft.emails.map { it.value.trim().lowercase() }
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
+        if (name.isBlank() && phones.isEmpty() && emails.isEmpty()) return ""
+        return listOf(name, phones.joinToString(","), emails.joinToString(",")).joinToString("|")
+    }
+
+    private fun vcardFingerprint(contact: ContactDetails): String {
+        val name = listOf(
+            contact.prefix,
+            contact.summary.givenName,
+            contact.middleName,
+            contact.summary.familyName,
+            contact.suffix,
+            contact.summary.organization,
+        ).joinToString(" ") { it.trim().lowercase() }.trim()
+        val phones = contact.phones.map { PhoneNumbers.comparisonKey(it.value) }
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
+        val emails = contact.emails.map { it.value.trim().lowercase() }
+            .filter(String::isNotBlank)
+            .distinct()
+            .sorted()
+        if (name.isBlank() && phones.isEmpty() && emails.isEmpty()) return ""
+        return listOf(name, phones.joinToString(","), emails.joinToString(",")).joinToString("|")
     }
 
     override suspend fun accounts(): List<AccountRef> = withContext(Dispatchers.IO) {

@@ -3,6 +3,7 @@ package app.sable.telephony
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.role.RoleManager
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -15,11 +16,13 @@ import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.OpenableColumns
+import android.provider.Settings as AndroidSettings
 import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
 import android.telephony.SmsManager
@@ -30,6 +33,7 @@ import androidx.core.content.FileProvider
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.room.withTransaction
 import app.sable.data.Notifier
 import app.sable.data.Settings
 import app.sable.data.SettingsStore
@@ -87,6 +91,7 @@ class Messaging(
 ) : MessageTransport {
     private val notifier = Notifier(context)
     private val gate = Mutex()
+    private val mmsPartContentUri = Uri.parse("content://mms/part")
     private var observing = false
     private val memoryFlushJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
     private val pendingFailureJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
@@ -110,6 +115,7 @@ class Messaging(
             observing = true
         }
         scope.launch {
+            repairInvalidTimestamps()
             reschedulePending()
             syncRecent()
             refreshContactNames()
@@ -375,7 +381,7 @@ class Messaging(
             if (pdus.isEmpty()) return
             val body = pdus.joinToString(separator = "") { it.displayMessageBody.orEmpty() }
             val address = pdus.first().displayOriginatingAddress.orEmpty()
-            val timestamp = pdus.first().timestampMillis
+            val timestamp = System.currentTimeMillis()
             val sub = subscriptionIdFrom(intent)
             ingestSms(address, body, timestamp, sub, null, inbox = true, notify = true)
         }
@@ -586,6 +592,9 @@ class Messaging(
                 onProgress(count)
                 if (batch.size < 300) break
             }
+            // Les MMS ne vivent pas dans la table SMS : on les rapatrie séparément.
+            count += importMms()
+            onProgress(count)
             settingsStore.update { it.copy(imported = true) }
         }
     }
@@ -709,8 +718,7 @@ class Messaging(
         } catch (error: IllegalArgumentException) {
             Log.w(TAG, "The system block list rejected the number.", error)
         }
-        val key = Addresses.key(listOf(address))
-        db.conversations().byKey(key)?.let { conversation ->
+        findSingleConversation(address)?.let { conversation ->
             db.conversations().update(
                 conversation.copy(
                     blocked = true,
@@ -748,7 +756,7 @@ class Messaging(
         } catch (error: IllegalArgumentException) {
             Log.w(TAG, "The system block list rejected the removal request.", error)
         }
-        db.conversations().byKey(Addresses.key(listOf(address)))?.let {
+        findSingleConversation(address)?.let {
             db.conversations().update(it.copy(blocked = false, spam = false))
         }
         refreshChrome()
@@ -756,12 +764,29 @@ class Messaging(
 
     suspend fun setPrivate(conversationId: Long, locked: Boolean) {
         val conversation = db.conversations().get(conversationId) ?: return
-        db.conversations().update(conversation.copy(privateLocked = locked, snippet = if (locked) "" else conversation.snippet))
         if (locked) {
-            db.messages().forConversation(conversationId).forEach { message ->
+            val encrypted = db.messages().forConversation(conversationId).mapNotNull { message ->
                 if (message.bodyCipher == null && message.body.isNotEmpty()) {
-                    db.messages().update(message.copy(bodyCipher = vault.encrypt(message.body), body = "", bodyNorm = ""))
+                    message.copy(bodyCipher = vault.encrypt(message.body), body = "", bodyNorm = "")
+                } else null
+            }
+            db.withTransaction {
+                encrypted.forEach { db.messages().update(it) }
+                db.conversations().update(conversation.copy(privateLocked = true, snippet = ""))
+            }
+        } else {
+            val restored = db.messages().forConversation(conversationId).map { message ->
+                val cipher = message.bodyCipher
+                if (cipher.isNullOrBlank()) message
+                else {
+                    val body = vault.decrypt(cipher)
+                    message.copy(body = body, bodyNorm = ArabicNormalizer.normalize(body), bodyCipher = null)
                 }
+            }
+            val latestBody = restored.maxByOrNull { it.timestamp }?.body.orEmpty().take(120)
+            db.withTransaction {
+                restored.forEach { db.messages().update(it) }
+                db.conversations().update(conversation.copy(privateLocked = false, snippet = latestBody))
             }
         }
     }
@@ -774,6 +799,7 @@ class Messaging(
         return message.body
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun search(
         query: String,
         sender: String,
@@ -790,13 +816,13 @@ class Messaging(
         val likeSender = escapeLikeQuery(sender)
         val match = messageFtsPrefixQuery(norm)
         if (match == null) {
-            return db.messages().searchLike(likeNorm, likeSender, fromTs, toTs, if (mediaOnly) 1 else 0, if (linkOnly) 1 else 0, category, sub, if (includePrivate) 1 else 0)
+            return db.messages().searchLike(likeNorm, likeSender, fromTs, toTs, if (mediaOnly) 1 else 0, if (linkOnly) 1 else 0, category, sub)
         }
         return try {
-            db.messages().searchFts(match, likeSender, fromTs, toTs, if (mediaOnly) 1 else 0, if (linkOnly) 1 else 0, category, sub, if (includePrivate) 1 else 0)
+            db.messages().searchFts(match, likeSender, fromTs, toTs, if (mediaOnly) 1 else 0, if (linkOnly) 1 else 0, category, sub)
         } catch (error: SQLiteException) {
             Log.w(TAG, "Full-text search failed; falling back to a substring search.", error)
-            db.messages().searchLike(likeNorm, likeSender, fromTs, toTs, if (mediaOnly) 1 else 0, if (linkOnly) 1 else 0, category, sub, if (includePrivate) 1 else 0)
+            db.messages().searchLike(likeNorm, likeSender, fromTs, toTs, if (mediaOnly) 1 else 0, if (linkOnly) 1 else 0, category, sub)
         }
     }
 
@@ -878,7 +904,26 @@ class Messaging(
         armAction(AlarmReceiver.ACTION_REMIND, messageId, whenMs)
     }
 
-    fun isDefaultSms(): Boolean = Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+    fun isDefaultSms(): Boolean {
+        val roleHeld = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                val roles = context.getSystemService(RoleManager::class.java)
+                roles != null && roles.isRoleAvailable(RoleManager.ROLE_SMS) && roles.isRoleHeld(RoleManager.ROLE_SMS)
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val defaultPackage = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+        val secureSettingPackage = runCatching {
+            AndroidSettings.Secure.getString(context.contentResolver, "sms_default_application")
+        }.getOrNull()
+        return isDefaultSmsApp(
+            roleHeld = roleHeld,
+            defaultPackage = defaultPackage,
+            secureSettingPackage = secureSettingPackage,
+            packageName = context.packageName,
+        )
+    }
 
     /** Number blocked system-wide (e.g. by DualPhone) is honoured here too: unifies both apps' block lists. */
     private fun isSystemBlocked(address: String): Boolean = try {
@@ -930,6 +975,7 @@ class Messaging(
         notify: Boolean,
     ) {
         if (telephonyId != null && db.messages().countTelephony(telephonyId, "sms") > 0) return
+        val safeTimestamp = resolveValidTimestamp(timestamp)
         val rules = db.rules().all().map {
             CategoryRule(it.field, it.contains, MessageCategory.fromStored(it.category))
         }
@@ -943,7 +989,12 @@ class Messaging(
             db.blocked().isBlocked(Addresses.normalize(address)) > 0
         }
         val blocked = localBlocked || isSystemBlocked(address)
-        var conversation = ensureConversation(listOf(address), subId, group = false)
+        var conversation = ensureConversation(
+            listOf(address),
+            subId,
+            group = false,
+            timestamp = safeTimestamp,
+        )
         if (conversation.categoryOverride == null && conversation.category != category.name) {
             conversation = conversation.copy(category = category.name)
             db.conversations().update(conversation)
@@ -974,7 +1025,7 @@ class Messaging(
                 body = if (private) "" else body,
                 bodyNorm = if (private) "" else ArabicNormalizer.normalize(body),
                 bodyCipher = if (private) vault.encrypt(body) else null,
-                timestamp = timestamp,
+                timestamp = safeTimestamp,
                 direction = if (inbox) "in" else "out",
                 status = if (isReaction) "reaction" else if (inbox) "received" else "sent",
                 address = address,
@@ -987,7 +1038,7 @@ class Messaging(
             ),
         )
         if (telephonyId == null && inbox && isDefaultSms()) {
-            val uri = writeInbox(address, body, timestamp, subId)
+            val uri = writeInbox(address, body, safeTimestamp, subId)
             val storedId = uri?.lastPathSegment?.toLongOrNull()
             if (storedId != null) {
                 db.messages().get(messageId)?.let { db.messages().update(it.copy(telephonyId = storedId, telephonyKind = "sms")) }
@@ -995,9 +1046,13 @@ class Messaging(
         }
         // Un SMS filtré par la politique est retiré de la boîte de réception et regroupé dans la vue dédiée.
         if (blocked && inbox && !conversation.blocked) {
-            db.conversations().update(conversation.copy(blocked = true, unreadCount = 0))
+            conversation = conversation.copy(blocked = true, unreadCount = 0)
+            db.conversations().update(conversation)
+        } else if (notify && inbox && !blocked && !spam && conversation.archived) {
+            conversation = conversation.copy(archived = false)
+            db.conversations().update(conversation)
         }
-        touchConversation(conversation.id, preview(conversation, body), timestamp, incoming = inbox)
+        touchConversation(conversation.id, preview(conversation, body), safeTimestamp, incoming = inbox)
         val otp = OtpDetector.detect(address, body)
         if (notify && inbox && !conversation.muted && !blocked && !conversation.spam && !isReaction && conversation.snoozeUntil < System.currentTimeMillis()) {
             notifyIncoming(conversation, body, otp)
@@ -1022,7 +1077,8 @@ class Messaging(
 
     suspend fun openOrCreateConversation(address: String): Long {
         require(Addresses.normalize(address).isNotBlank()) { "empty_address" }
-        val existing = db.conversations().byKey(Addresses.key(listOf(address)))
+        val subscriptionId = settingsStore.get().defaultSubId
+        val existing = findConversationForAddresses(listOf(address), subscriptionId, group = false)
         if (existing != null) {
             val contactName = Phonebook.lookup(context, address).first?.takeIf(String::isNotBlank)
             if (contactName != null && contactName != existing.title) {
@@ -1030,14 +1086,43 @@ class Messaging(
             }
             return existing.id
         }
-        val subscriptionId = settingsStore.get().defaultSubId
         return ensureConversation(listOf(address), subscriptionId, group = false).id
     }
 
-    private suspend fun ensureConversation(addresses: List<String>, subId: Int, group: Boolean): ConversationEntity {
+    private suspend fun findSingleConversation(address: String, subId: Int = -1): ConversationEntity? =
+        findConversationForAddresses(listOf(address), subId, group = false)
+
+    private suspend fun findConversationForAddresses(
+        addresses: List<String>,
+        subId: Int,
+        group: Boolean,
+    ): ConversationEntity? {
         val key = Addresses.key(addresses)
-        val existing = db.conversations().byKey(key)
+        db.conversations().byKey(key)?.let { return it }
+        if (group || addresses.size != 1) return null
+        val target = addresses.first()
+        val primaryIso = countryIsoForSubscription(subId)
+        val fallbackIso = Locale.getDefault().country.orEmpty()
+        return db.conversations().all().firstOrNull { conv ->
+            if (conv.isGroup) return@firstOrNull false
+            val iso = primaryIso
+                .ifBlank { countryIsoForSubscription(conv.subscriptionId) }
+                .ifBlank { fallbackIso }
+            Addresses.areSameAddress(conv.addressKey, target) { addr ->
+                normalizeSmsAddress(addr, iso)
+            }
+        }
+    }
+
+    private suspend fun ensureConversation(
+        addresses: List<String>,
+        subId: Int,
+        group: Boolean,
+        timestamp: Long = System.currentTimeMillis(),
+    ): ConversationEntity {
+        val existing = findConversationForAddresses(addresses, subId, group)
         if (existing != null) return existing
+        val key = Addresses.key(addresses)
         val names = addresses.map { address -> Phonebook.lookup(context, address).first ?: address }
         val title = if (names.size == 1) names.first() else names.joinToString(", ")
         val id = db.conversations().insert(
@@ -1045,7 +1130,7 @@ class Messaging(
                 addressKey = key,
                 title = title,
                 snippet = "",
-                timestamp = System.currentTimeMillis(),
+                timestamp = timestamp,
                 subscriptionId = subId,
                 isGroup = group || addresses.size > 1,
             ),
@@ -1307,9 +1392,126 @@ class Messaging(
             put("ct", "text/plain")
             put("text", body)
         }
-        runCatching { context.contentResolver.insert(Uri.parse("content://mms/part"), part) }
+        runCatching { context.contentResolver.insert(mmsPartContentUri, part) }
         scope.launch {
             db.messages().get(message.id)?.let { db.messages().update(it.copy(telephonyId = id, telephonyKind = "mms")) }
+        }
+    }
+
+    private suspend fun repairInvalidTimestamps() = withContext(Dispatchers.IO) {
+        gate.withLock {
+            val now = System.currentTimeMillis()
+            val defaultSms = isDefaultSms()
+            val systemTimeline = queryAllSmsIdAndDates()
+            val trustedBounds = trustedMonotonicSmsTimeline(systemTimeline)
+            val trustedById = trustedBounds.toMap()
+            val touchedConversations = HashSet<Long>()
+
+            fun resolveForSms(telephonyId: Long?): Long {
+                if (telephonyId == null) return now
+                trustedById[telephonyId]?.let { return it }
+                val prev = trustedBounds.lastOrNull { it.first < telephonyId }
+                val next = trustedBounds.firstOrNull { it.first > telephonyId }
+                return interpolateSmsTimestamp(
+                    targetId = telephonyId,
+                    prevId = prev?.first,
+                    prevDate = prev?.second,
+                    nextId = next?.first,
+                    nextDate = next?.second,
+                    now = now,
+                )
+            }
+
+            fun updateProviderDate(telephonyId: Long, repairedTs: Long) {
+                if (!defaultSms) return
+                runCatching {
+                    val values = ContentValues().apply {
+                        put(Telephony.Sms.DATE, repairedTs)
+                        put(Telephony.Sms.DATE_SENT, repairedTs)
+                    }
+                    context.contentResolver.update(
+                        android.content.ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, telephonyId),
+                        values,
+                        null,
+                        null,
+                    )
+                }
+            }
+
+            val broken = db.messages().invalidTimestamps()
+            if (broken.isNotEmpty()) {
+                broken.groupBy { it.conversationId }.forEach { (convId, msgs) ->
+                    msgs.forEachIndexed { index, msg ->
+                        val repairedTs = if (msg.telephonyId != null && msg.telephonyKind == "sms") {
+                            resolveForSms(msg.telephonyId)
+                        } else {
+                            now + index
+                        }
+                        db.messages().update(msg.copy(timestamp = repairedTs))
+                        msg.telephonyId?.takeIf { msg.telephonyKind == "sms" }?.let { tid ->
+                            updateProviderDate(tid, repairedTs)
+                        }
+                        touchedConversations += convId
+                    }
+                }
+            }
+
+            val smsBacked = db.messages().allWithSmsTelephonyId()
+            var maxSeenTs = 0L
+            for (msg in smsBacked) {
+                val tid = msg.telephonyId ?: continue
+                if (msg.timestamp <= 0L) continue
+                val prevTrusted = trustedBounds.lastOrNull { it.first < tid }
+                val baseline = maxOf(maxSeenTs, prevTrusted?.second ?: 0L)
+                if (baseline > 0L && msg.timestamp + CHRONOLOGY_ANOMALY_TOLERANCE_MS < baseline) {
+                    val repairedTs = resolveForSms(tid)
+                    if (repairedTs > msg.timestamp) {
+                        db.messages().update(msg.copy(timestamp = repairedTs))
+                        updateProviderDate(tid, repairedTs)
+                        touchedConversations += msg.conversationId
+                        maxSeenTs = maxOf(maxSeenTs, repairedTs)
+                        continue
+                    }
+                }
+                maxSeenTs = maxOf(maxSeenTs, msg.timestamp)
+            }
+
+            db.conversations().all().forEach { conv ->
+                val latest = db.messages().latest(conv.id)
+                val latestTs = latest?.timestamp ?: 0L
+                val repairedConvTs = when {
+                    conv.timestamp <= 0L && latestTs > 0L -> latestTs
+                    conv.timestamp <= 0L -> now
+                    conv.id in touchedConversations && latestTs > 0L -> maxOf(conv.timestamp, latestTs)
+                    latestTs > conv.timestamp -> latestTs
+                    else -> conv.timestamp
+                }
+                if (repairedConvTs != conv.timestamp) {
+                    db.conversations().update(conv.copy(timestamp = repairedConvTs))
+                }
+            }
+        }
+    }
+
+    private fun queryAllSmsIdAndDates(): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        val cursor = runCatching {
+            context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT),
+                null,
+                null,
+                null,
+            )
+        }.getOrNull() ?: return out
+        return cursor.use {
+            while (it.moveToNext()) {
+                val id = it.getLong(0)
+                val date = it.getLong(1)
+                val sent = it.getLong(2)
+                out += id to (date.takeIf { ts -> ts > 0L } ?: sent)
+            }
+            out
         }
     }
 
@@ -1342,20 +1544,186 @@ class Messaging(
         val addrI = getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
         val bodyI = getColumnIndexOrThrow(Telephony.Sms.BODY)
         val dateI = getColumnIndexOrThrow(Telephony.Sms.DATE)
+        val dateSentI = getColumnIndex(Telephony.Sms.DATE_SENT)
         val typeI = getColumnIndexOrThrow(Telephony.Sms.TYPE)
         val subI = getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
+        val fallbackNow = System.currentTimeMillis()
         while (moveToNext()) {
             val type = getInt(typeI)
+            val rawDate = getLong(dateI)
+            val rawDateSent = if (dateSentI >= 0) getLong(dateSentI) else 0L
             out += SmsRow(
                 id = getLong(idI),
                 address = getString(addrI).orEmpty(),
                 body = getString(bodyI).orEmpty(),
-                date = getLong(dateI),
+                date = resolveValidTimestamp(rawDate, rawDateSent, fallbackNow),
                 inbox = type == Telephony.Sms.MESSAGE_TYPE_INBOX,
                 subId = if (subI >= 0) getInt(subI) else -1,
             )
         }
         return out
+    }
+
+    /**
+     * Rapatrie les MMS encore présents dans la base téléphonie du système (`pdu`),
+     * texte et pièces jointes compris, sans dupliquer ceux déjà connus.
+     * Retourne le nombre de MMS importés.
+     */
+    private suspend fun importMms(): Int {
+        val cursor = runCatching {
+            context.contentResolver.query(
+                Telephony.Mms.CONTENT_URI,
+                arrayOf(Telephony.Mms._ID, Telephony.Mms.DATE, Telephony.Mms.MESSAGE_BOX, Telephony.Mms.READ),
+                null,
+                null,
+                null,
+            )
+        }.getOrNull() ?: return 0
+        var imported = 0
+        cursor.use { rows ->
+            val idI = rows.getColumnIndexOrThrow(Telephony.Mms._ID)
+            val dateI = rows.getColumnIndexOrThrow(Telephony.Mms.DATE)
+            val boxI = rows.getColumnIndexOrThrow(Telephony.Mms.MESSAGE_BOX)
+            val readI = rows.getColumnIndexOrThrow(Telephony.Mms.READ)
+            while (rows.moveToNext()) {
+                val mmsId = rows.getLong(idI)
+                if (db.messages().countTelephony(mmsId, "mms") > 0) continue
+                val box = rows.getInt(boxI)
+                // On ignore les brouillons : seuls les messages réellement envoyés/reçus sont rapatriés.
+                if (box == Telephony.Mms.MESSAGE_BOX_DRAFTS) continue
+                val raw = rows.getLong(dateI)
+                // Le provider MMS stocke la date en secondes ; on tolère une valeur déjà en millisecondes.
+                val timestamp = when {
+                    raw <= 0L -> System.currentTimeMillis()
+                    raw < 100_000_000_000L -> raw * 1000L
+                    else -> raw
+                }
+                val inbox = box == Telephony.Mms.MESSAGE_BOX_INBOX
+                val read = if (inbox) rows.getInt(readI) == 1 else true
+                val address = mmsAddress(mmsId).ifBlank { "mms" }
+                val text = mmsText(mmsId)
+                val conversation = ensureConversation(
+                    listOf(address),
+                    -1,
+                    group = false,
+                    timestamp = timestamp,
+                )
+                val messageId = db.messages().insert(
+                    MessageEntity(
+                        conversationId = conversation.id,
+                        body = text,
+                        bodyNorm = ArabicNormalizer.normalize(text),
+                        timestamp = timestamp,
+                        direction = if (inbox) "in" else "out",
+                        status = if (inbox) "received" else "sent",
+                        address = address,
+                        isMms = true,
+                        read = read,
+                        telephonyId = mmsId,
+                        telephonyKind = "mms",
+                    ),
+                )
+                importMmsParts(messageId, mmsId)
+                touchConversation(
+                    conversation.id,
+                    preview(conversation, text.ifBlank { context.getString(app.sable.R.string.notif_new_message) }),
+                    timestamp,
+                    incoming = inbox,
+                )
+                imported++
+            }
+        }
+        return imported
+    }
+
+    /** Adresse du MMS dans la base système : l'expéditeur s'il existe, sinon le premier destinataire. */
+    private fun mmsAddress(mmsId: Long): String {
+        val cursor = runCatching {
+            context.contentResolver.query(
+                Uri.withAppendedPath(ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, mmsId), "addr"),
+                arrayOf(Telephony.Mms.Addr.ADDRESS, Telephony.Mms.Addr.TYPE),
+                "${Telephony.Mms.Addr.MSG_ID}=?",
+                arrayOf(mmsId.toString()),
+                null,
+            )
+        }.getOrNull() ?: return ""
+        return cursor.use { rows ->
+            val addrI = rows.getColumnIndexOrThrow(Telephony.Mms.Addr.ADDRESS)
+            val typeI = rows.getColumnIndexOrThrow(Telephony.Mms.Addr.TYPE)
+            var from = ""
+            var fallback = ""
+            while (rows.moveToNext()) {
+                val value = rows.getString(addrI).orEmpty()
+                if (value.isBlank()) continue
+                if (rows.getInt(typeI) == PduHeaders.FROM) { from = value; break }
+                if (fallback.isBlank()) fallback = value
+            }
+            from.ifBlank { fallback }
+        }
+    }
+
+    /** Texte agrégé des parties MIME textuelles d'un MMS de la base système. */
+    private fun mmsText(mmsId: Long): String {
+        val cursor = runCatching {
+            context.contentResolver.query(
+                mmsPartContentUri,
+                arrayOf(Telephony.Mms.Part.CONTENT_TYPE, Telephony.Mms.Part.TEXT),
+                "${Telephony.Mms.Part.MSG_ID}=?",
+                arrayOf(mmsId.toString()),
+                null,
+            )
+        }.getOrNull() ?: return ""
+        return cursor.use { rows ->
+            val ctI = rows.getColumnIndexOrThrow(Telephony.Mms.Part.CONTENT_TYPE)
+            val textI = rows.getColumnIndexOrThrow(Telephony.Mms.Part.TEXT)
+            val texts = ArrayList<String>()
+            while (rows.moveToNext()) {
+                val ct = rows.getString(ctI).orEmpty()
+                if (!ct.startsWith("text/")) continue
+                rows.getString(textI)?.takeIf(String::isNotBlank)?.let(texts::add)
+            }
+            texts.joinToString("\n")
+        }
+    }
+
+    /** Copie les médias (image/vidéo/audio) d'un MMS de la base système dans le stockage de l'app. */
+    private suspend fun importMmsParts(messageId: Long, mmsId: Long) {
+        val cursor = runCatching {
+            context.contentResolver.query(
+                mmsPartContentUri,
+                arrayOf(Telephony.Mms.Part._ID, Telephony.Mms.Part.CONTENT_TYPE, Telephony.Mms.Part.NAME),
+                "${Telephony.Mms.Part.MSG_ID}=?",
+                arrayOf(mmsId.toString()),
+                null,
+            )
+        }.getOrNull() ?: return
+        cursor.use { rows ->
+            val idI = rows.getColumnIndexOrThrow(Telephony.Mms.Part._ID)
+            val ctI = rows.getColumnIndexOrThrow(Telephony.Mms.Part.CONTENT_TYPE)
+            val nameI = rows.getColumnIndexOrThrow(Telephony.Mms.Part.NAME)
+            while (rows.moveToNext()) {
+                val ct = rows.getString(ctI).orEmpty()
+                if (!ct.startsWith("image/") && !ct.startsWith("video/") && !ct.startsWith("audio/")) continue
+                val partId = rows.getLong(idI)
+                val data = runCatching {
+                    context.contentResolver
+                        .openInputStream(ContentUris.withAppendedId(mmsPartContentUri, partId))
+                        ?.use { it.readBytes() }
+                }.getOrNull() ?: continue
+                if (data.isEmpty()) continue
+                val file = File(attachmentDir(), "in-$messageId-$partId.bin")
+                if (runCatching { file.writeBytes(data) }.isFailure) continue
+                db.attachments().insert(
+                    AttachmentEntity(
+                        messageId = messageId,
+                        mime = ct,
+                        path = file.absolutePath,
+                        size = data.size.toLong(),
+                        name = rows.getString(nameI)?.takeIf(String::isNotBlank),
+                    ),
+                )
+            }
+        }
     }
 
     private fun buildPdu(from: String?, to: List<String>, text: String, media: ByteArray?, mime: String?, filename: String?): ByteArray? {
@@ -1482,15 +1850,18 @@ class Messaging(
         return runCatching { scoped.line1Number }.getOrNull()
     }
 
-    private fun smsDestination(address: String, subId: Int): String {
-        if (Addresses.isShortCode(address)) return address
-        val tm = context.getSystemService(TelephonyManager::class.java) ?: return address
+    private fun countryIsoForSubscription(subId: Int): String {
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return ""
         val scoped = if (subId >= 0 && android.os.Build.VERSION.SDK_INT >= 24) tm.createForSubscriptionId(subId) else tm
-        val countryIso = runCatching { scoped.simCountryIso }
+        return runCatching { scoped.simCountryIso }
             .getOrNull()
             ?.takeIf(String::isNotBlank)
             ?: runCatching { scoped.networkCountryIso }.getOrNull().orEmpty()
-        return normalizeSmsAddress(address, countryIso)
+    }
+
+    private fun smsDestination(address: String, subId: Int): String {
+        if (Addresses.isShortCode(address)) return address
+        return normalizeSmsAddress(address, countryIsoForSubscription(subId))
     }
 
     private fun mmsLimit(subId: Int): Int {
@@ -1544,6 +1915,7 @@ class Messaging(
     companion object {
         private const val TAG = "SableMessaging"
         private const val PENDING_FAILURE_GRACE_MS = 8_000L
+        private const val CHRONOLOGY_ANOMALY_TOLERANCE_MS = 12L * 60 * 60 * 1000
         private const val SMS_ERROR_CODE_EXTRA = "errorCode"
         private const val SMS_DELIVERY_PDU_EXTRA = "pdu"
         private const val SMS_DELIVERY_FORMAT_EXTRA = "format"
@@ -1552,10 +1924,66 @@ class Messaging(
             Telephony.Sms.ADDRESS,
             Telephony.Sms.BODY,
             Telephony.Sms.DATE,
+            Telephony.Sms.DATE_SENT,
             Telephony.Sms.TYPE,
             Telephony.Sms.SUBSCRIPTION_ID,
         )
     }
+}
+
+internal fun resolveValidTimestamp(
+    primary: Long,
+    fallback: Long = 0L,
+    now: Long = System.currentTimeMillis(),
+): Long = when {
+    primary > 0L -> primary
+    fallback > 0L -> fallback
+    else -> now
+}
+
+private const val TIMELINE_BACKWARD_TOLERANCE_MS = 12L * 60 * 60 * 1000
+
+/**
+ * Filtre une chronologie `(telephonyId, timestamp)` triée par ID croissant en écartant les entrées
+ * sans date ou manifestement antidatées (> 12h avant un message déjà reçu précédemment).
+ */
+internal fun trustedMonotonicSmsTimeline(rows: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
+    val trusted = ArrayList<Pair<Long, Long>>(rows.size)
+    var maxSeen = 0L
+    for ((id, ts) in rows.sortedBy { it.first }) {
+        if (ts <= 0L) continue
+        if (maxSeen > 0L && ts + TIMELINE_BACKWARD_TOLERANCE_MS < maxSeen) continue
+        trusted += id to ts
+        if (ts > maxSeen) maxSeen = ts
+    }
+    return trusted
+}
+
+/**
+ * Estime l'horodatage réel d'un SMS en interpolant entre ses voisins fiables dans `content://sms`
+ * afin de ne jamais rattacher un message récent à un ancien fil semaines plus tôt.
+ */
+internal fun interpolateSmsTimestamp(
+    targetId: Long,
+    prevId: Long?,
+    prevDate: Long?,
+    nextId: Long?,
+    nextDate: Long?,
+    now: Long = System.currentTimeMillis(),
+): Long {
+    val hasPrev = prevId != null && prevDate != null && prevDate > 0L
+    val hasNext = nextId != null && nextDate != null && nextDate > 0L
+    if (hasPrev && hasNext && nextId!! > prevId!! && nextDate!! >= prevDate!! && targetId in (prevId + 1) until nextId) {
+        val ratio = (targetId - prevId).toDouble() / (nextId - prevId).toDouble()
+        return prevDate + ((nextDate - prevDate) * ratio).toLong()
+    }
+    if (hasPrev && (!hasNext || targetId > prevId!!)) {
+        return maxOf(prevDate!! + (targetId - prevId).coerceAtLeast(1L), now)
+    }
+    if (hasNext) {
+        return (nextDate!! - (nextId!! - targetId).coerceAtLeast(1L) * 1_000L).coerceAtLeast(1L)
+    }
+    return now
 }
 
 internal fun normalizeSmsAddress(
@@ -1604,3 +2032,15 @@ internal fun smsSubmissionErrorCode(error: Exception, fallback: String): String 
     is UnsupportedOperationException -> "unsupported"
     else -> fallback
 }
+
+/**
+ * Détermine si l'application détient le rôle SMS par défaut en croisant `RoleManager`,
+ * `Telephony.Sms.getDefaultSmsPackage` et `Settings.Secure` (utile sur MIUI/HyperOS où
+ * `getDefaultSmsPackage` reste parfois figé sur l'appli constructeur).
+ */
+internal fun isDefaultSmsApp(
+    roleHeld: Boolean,
+    defaultPackage: String?,
+    secureSettingPackage: String?,
+    packageName: String,
+): Boolean = roleHeld || defaultPackage == packageName || secureSettingPackage == packageName

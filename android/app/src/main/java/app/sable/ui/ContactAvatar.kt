@@ -71,12 +71,12 @@ fun ContactAvatar(
     }
 
     Box(
-        modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+        modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "#",
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.titleMedium,
         )
         photoUri?.let {

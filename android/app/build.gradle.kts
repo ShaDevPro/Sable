@@ -21,6 +21,11 @@ val releaseSigningConfigured =
         !releaseSigningProperties.getProperty("keyAlias").isNullOrBlank() &&
         !releaseSigningProperties.getProperty("keyPassword").isNullOrBlank() &&
         rootProject.file(releaseStoreFile).isFile
+val callerIdApiBaseUrl = providers.gradleProperty("callerIdApiBaseUrl")
+    .orElse("https://sable-back.vercel.app")
+    .get()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "app.sable"
@@ -30,9 +35,10 @@ android {
         applicationId = "app.sable"
         minSdk = 26
         targetSdk = 36
-        versionCode = 43
-        versionName = "1.0.42"
+        versionCode = 48
+        versionName = "1.0.47"
         vectorDrawables.useSupportLibrary = true
+        buildConfigField("String", "CALLER_ID_API_BASE_URL", "\"$callerIdApiBaseUrl\"")
     }
 
     signingConfigs {
@@ -141,6 +147,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     testImplementation("junit:junit:4.13.2")

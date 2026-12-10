@@ -1,41 +1,5 @@
 package app.sable.ai
 
-enum class AiProvider(
-    val id: String,
-    val displayName: String,
-    val baseUrl: String,
-    val protocol: AiProtocol,
-    val requiresApiKey: Boolean = true,
-) {
-    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", AiProtocol.OPENAI_COMPATIBLE),
-    GEMINI("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", AiProtocol.GEMINI),
-    ANTHROPIC("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", AiProtocol.ANTHROPIC),
-    GROQ("groq", "Groq (Ultra-rapide)", "https://api.groq.com/openai/v1", AiProtocol.OPENAI_COMPATIBLE),
-    DEEPSEEK("deepseek", "DeepSeek", "https://api.deepseek.com/v1", AiProtocol.OPENAI_COMPATIBLE),
-    MISTRAL("mistral", "Mistral AI", "https://api.mistral.ai/v1", AiProtocol.OPENAI_COMPATIBLE),
-    OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", AiProtocol.OPENAI_COMPATIBLE),
-    NVIDIA("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", AiProtocol.OPENAI_COMPATIBLE),
-    OLLAMA("ollama", "Ollama / Local", "http://10.0.2.2:11434/v1", AiProtocol.OPENAI_COMPATIBLE, requiresApiKey = false),
-    CUSTOM("custom", "Custom Endpoint", "", AiProtocol.OPENAI_COMPATIBLE, requiresApiKey = false);
-
-    companion object {
-        fun fromId(id: String?): AiProvider = entries.firstOrNull { it.id == id } ?: OPENAI
-    }
-}
-
-enum class AiProtocol {
-    OPENAI_COMPATIBLE,
-    GEMINI,
-    ANTHROPIC,
-}
-
-data class AiModel(
-    val id: String,
-    val displayName: String,
-    val isRecommended: Boolean = false,
-    val description: String? = null,
-)
-
 enum class AiTone(val id: String, val promptModifier: String) {
     NATURAL("natural", "Tone: Natural, conversational, everyday text message."),
     PROFESSIONAL("professional", "Tone: Professional, polite, clear, and business-appropriate."),
@@ -131,7 +95,7 @@ object AiPromptBuilder {
     fun buildSecurityCheck(messageText: String, sender: String, language: String): AiPrompt {
         return AiPrompt(
             system = "You are a cybersecurity expert specializing in SMS phishing (smishing) and fraud detection. Analyze the message objectively and output: VERDICT (LEGITIMATE, SUSPICIOUS, or HIGH RISK) and a 1-2 sentence concise explanation in $language.",
-            user = "Sender: $sender\nSMS Content:\n$messageText",
+            user = "Sender: ${sender.take(160)}\nSMS Content:\n${messageText.take(8_000)}",
         )
     }
 

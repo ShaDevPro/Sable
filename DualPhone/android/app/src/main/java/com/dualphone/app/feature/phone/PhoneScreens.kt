@@ -139,13 +139,18 @@ import com.dualphone.app.feature.contacts.GroupMembersScreen
 import com.dualphone.app.feature.contacts.GroupsScreen
 import com.dualphone.app.feature.favorites.FavoritesBody
 import com.dualphone.app.feature.settings.AccountsScreen
+import com.dualphone.app.feature.settings.BackupScreen
 import com.dualphone.app.feature.settings.BlockScreen
 import com.dualphone.app.feature.settings.BlockedCallsScreen
 import com.dualphone.app.feature.settings.DiagnosticsScreen
 import com.dualphone.app.feature.settings.DuplicatesScreen
+import com.dualphone.app.feature.settings.AboutScreen
+import com.dualphone.app.feature.settings.HelpScreen
 import com.dualphone.app.feature.settings.OnboardingScreen
 import com.dualphone.app.feature.settings.PrivacyScreen
+import com.dualphone.app.feature.settings.ShareAppScreen
 import com.dualphone.app.feature.settings.SettingsScreen
+import com.dualphone.app.feature.settings.TermsScreen
 import com.dualphone.app.feature.settings.TrashScreen
 import com.dualphone.app.feature.voicemail.VoicemailScreen
 
@@ -191,10 +196,15 @@ fun PhoneNav(initialNumber: String?, placeImmediately: Boolean, openKeypad: Bool
         }
         composable("edit/{contactId}") { ContactEditScreen(onBack = { nav.popBackStack() }) }
         composable("settings") { SettingsScreen(nav) }
+        composable("backup") { BackupScreen(onBack = { nav.popBackStack() }) }
         composable("blocks") { BlockScreen(onBack = { nav.popBackStack() }, onOpenBlockedCalls = { nav.navigate("blocked_calls") }) }
         composable("blocked_calls") { BlockedCallsScreen(onBack = { nav.popBackStack() }) }
         composable("diagnostics") { DiagnosticsScreen(onBack = { nav.popBackStack() }) }
         composable("privacy") { PrivacyScreen(onBack = { nav.popBackStack() }) }
+        composable("terms") { TermsScreen(onBack = { nav.popBackStack() }) }
+        composable("help") { HelpScreen(onBack = { nav.popBackStack() }) }
+        composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
+        composable("share-app") { ShareAppScreen(onBack = { nav.popBackStack() }) }
         composable("accounts") { AccountsScreen(onBack = { nav.popBackStack() }) }
         composable("voicemail") { VoicemailScreen(onBack = { nav.popBackStack() }) }
         composable("duplicates") { DuplicatesScreen(onBack = { nav.popBackStack() }) }
@@ -260,10 +270,15 @@ fun ContactsNav(
         }
         composable("edit/{contactId}") { ContactEditScreen(onBack = { nav.popBackStack() }) }
         composable("settings") { SettingsScreen(nav) }
+        composable("backup") { BackupScreen(onBack = { nav.popBackStack() }) }
         composable("blocks") { BlockScreen(onBack = { nav.popBackStack() }, onOpenBlockedCalls = { nav.navigate("blocked_calls") }) }
         composable("blocked_calls") { BlockedCallsScreen(onBack = { nav.popBackStack() }) }
         composable("diagnostics") { DiagnosticsScreen(onBack = { nav.popBackStack() }) }
         composable("privacy") { PrivacyScreen(onBack = { nav.popBackStack() }) }
+        composable("terms") { TermsScreen(onBack = { nav.popBackStack() }) }
+        composable("help") { HelpScreen(onBack = { nav.popBackStack() }) }
+        composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
+        composable("share-app") { ShareAppScreen(onBack = { nav.popBackStack() }) }
         composable("accounts") { AccountsScreen(onBack = { nav.popBackStack() }) }
         composable("voicemail") { VoicemailScreen(onBack = { nav.popBackStack() }) }
         composable("duplicates") { DuplicatesScreen(onBack = { nav.popBackStack() }) }
@@ -910,6 +925,9 @@ fun messageTextStatic(context: android.content.Context, message: UserMessage): S
         UserMessage.UNBLOCKED -> R.string.msg_unblocked
         UserMessage.DELETED -> R.string.msg_deleted
         UserMessage.IMPORT_OK -> R.string.msg_import_ok
+        UserMessage.IMPORT_EMPTY -> R.string.msg_import_empty
+        UserMessage.IMPORT_PERMISSION -> R.string.msg_import_permission
+        UserMessage.IMPORT_FAILED -> R.string.msg_import_failed
         UserMessage.EXPORT_EMPTY -> R.string.msg_export_empty
         UserMessage.RESTORE_DONE -> R.string.msg_restore
         UserMessage.MERGE_DONE -> R.string.msg_merge_ok

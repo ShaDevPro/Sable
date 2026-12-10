@@ -4,7 +4,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.dualphone.app.core.common.AppLanguage
+import com.dualphone.app.core.common.CallFeedbackState
+import com.dualphone.app.core.common.CallVibrationEvent
+import com.dualphone.app.core.common.LiveCallState
 import com.dualphone.app.core.common.ThemeMode
+import com.dualphone.app.core.common.evaluateCallFeedback
 import com.dualphone.app.core.prefs.LocaleApplier
 import com.dualphone.app.core.prefs.NightModeApplier
 import com.dualphone.app.core.prefs.PreferencesRepository
@@ -70,6 +74,54 @@ class PreferencesAndShellTest {
         vm.finishOnboarding()
         assertEquals(true, awaitPreferences(repo) { it.onboardingDone }.onboardingDone)
         advanceUntilIdle()
+    }
+
+    @Test fun callVibrationPreferencesPersistThroughShell() = runTest {
+        val repo = repo()
+        val vm = ShellViewModel(repo, FakeNight(), FakeLocale(), android.content.ContextWrapper(null))
+        assertFalse(repo.preferences.first().vibrateOnAnswer)
+        assertFalse(repo.preferences.first().vibrateOnHangup)
+        vm.setVibrateOnAnswer(true)
+        assertEquals(true, awaitPreferences(repo) { it.vibrateOnAnswer }.vibrateOnAnswer)
+        vm.setVibrateOnHangup(true)
+        assertEquals(true, awaitPreferences(repo) { it.vibrateOnHangup }.vibrateOnHangup)
+        advanceUntilIdle()
+    }
+
+    @Test fun callFeedbackVibratesOnlyOnOutgoingAnswerAndConnectedOrOutgoingEnd() {
+        var state = CallFeedbackState()
+        val dial = evaluateCallFeedback(state, LiveCallState.DIALING)
+        state = dial.first
+        assertEquals(CallVibrationEvent.NONE, dial.second)
+
+        val answer = evaluateCallFeedback(state, LiveCallState.ACTIVE)
+        state = answer.first
+        assertEquals(CallVibrationEvent.ANSWERED, answer.second)
+
+        val hold = evaluateCallFeedback(state, LiveCallState.HOLDING)
+        state = hold.first
+        assertEquals(CallVibrationEvent.NONE, hold.second)
+        val unhold = evaluateCallFeedback(state, LiveCallState.ACTIVE)
+        state = unhold.first
+        assertEquals(CallVibrationEvent.NONE, unhold.second)
+
+        val end = evaluateCallFeedback(state, LiveCallState.DISCONNECTED)
+        state = end.first
+        assertEquals(CallVibrationEvent.ENDED, end.second)
+        val duplicateEnd = evaluateCallFeedback(state, LiveCallState.DISCONNECTED)
+        assertEquals(CallVibrationEvent.NONE, duplicateEnd.second)
+
+        // Incoming answered does not trigger answer vibration, only hangup
+        val inRing = evaluateCallFeedback(CallFeedbackState(), LiveCallState.RINGING)
+        assertEquals(CallVibrationEvent.NONE, inRing.second)
+        val inAnswer = evaluateCallFeedback(inRing.first, LiveCallState.ACTIVE)
+        assertEquals(CallVibrationEvent.NONE, inAnswer.second)
+        val inEnd = evaluateCallFeedback(inAnswer.first, LiveCallState.DISCONNECTED)
+        assertEquals(CallVibrationEvent.ENDED, inEnd.second)
+
+        // Missed incoming does not trigger either
+        val missed = evaluateCallFeedback(inRing.first, LiveCallState.DISCONNECTED)
+        assertEquals(CallVibrationEvent.NONE, missed.second)
     }
 
     private fun repo(): PreferencesRepository {

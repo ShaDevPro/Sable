@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -48,8 +49,11 @@ interface CallerIdResolver {
         verificationStatus: Int,
     ): CallerResolution?
 
-    suspend fun resolveOnlineIfUnknown(number: String): CallerResolution?
+    suspend fun resolveOnlineIfUnknown(number: String, preferredSimSlot: Int? = null): CallerResolution?
 }
+
+// Pause external lookups while the verification flow is unavailable.
+private const val ONLINE_CALLER_LOOKUPS_ENABLED = false
 
 /**
  * Classifie sans réseau les tranches officielles de démarchage et numéros spéciaux.
@@ -261,6 +265,8 @@ class AndroidCallerIdResolver @Inject constructor(
     private val contacts: PhoneIndexSource,
     private val directory: CallerDirectoryStore,
     private val prefs: PreferencesRepository,
+    private val onlineClient: OnlineCallerIdClient,
+    private val sessions: CallerIdSessionStore,
 ) : CallerIdResolver {
 
     override suspend fun resolveFast(
@@ -348,8 +354,21 @@ class AndroidCallerIdResolver @Inject constructor(
             )
         }
 
-        // 4. Cache annuaire pro (OpenStreetMap / Wikidata)
         val now = System.currentTimeMillis()
+        val onlineCallerIdEnabled = settings.callerIdOnline && prefs.onlineCallerIdEnabled.first()
+        if (onlineCallerIdEnabled && cached?.source == "ONLINE" && now - cached.updatedAt <= HIT_TTL_MS) {
+            return CallerResolution(
+                name = cached.name.takeIf { it.isNotBlank() },
+                photoUri = null,
+                badge = cached.name.takeIf { it.isNotBlank() }?.let {
+                    CallerBadge(CallerBadgeKind.BUSINESS, "ONLINE")
+                },
+                fromContacts = false,
+                source = cached.source,
+            )
+        }
+
+        // 4. Cache annuaire pro (OpenStreetMap / Wikidata)
         if (cached != null && cached.source in setOf("OSM", "WIKIDATA") &&
             cached.name.isNotBlank() && now - cached.updatedAt <= HIT_TTL_MS
         ) {
@@ -386,16 +405,29 @@ class AndroidCallerIdResolver @Inject constructor(
         return null
     }
 
-    override suspend fun resolveOnlineIfUnknown(number: String): CallerResolution? {
+    override suspend fun resolveOnlineIfUnknown(number: String, preferredSimSlot: Int?): CallerResolution? {
+        if (!ONLINE_CALLER_LOOKUPS_ENABLED) return null
         if (number.isBlank() || PhoneNumbers.isEmergency(number)) return null
         if (PhoneNumbers.digits(number).length < 8) return null
         val settings = prefs.preferences.first()
         if (!settings.callerIdEnabled || !settings.callerIdOnline) return null
+        val callerIdOnlineEnabled = settings.callerIdOnline && prefs.onlineCallerIdEnabled.first()
 
         val cached = directory.get(number)
         val now = System.currentTimeMillis()
         if (cached != null) {
             if (cached.source == "USER") return null
+            if (cached.source == "ONLINE" && callerIdOnlineEnabled && now - cached.updatedAt <= HIT_TTL_MS) {
+                return cached.name.takeIf { it.isNotBlank() }?.let {
+                    CallerResolution(
+                        name = it,
+                        photoUri = null,
+                        badge = CallerBadge(CallerBadgeKind.BUSINESS, "ONLINE"),
+                        fromContacts = false,
+                        source = cached.source,
+                    )
+                }
+            }
             if (cached.source in setOf("OSM", "WIKIDATA") && now - cached.updatedAt <= HIT_TTL_MS) {
                 return if (cached.name.isNotBlank()) {
                     CallerResolution(
@@ -408,6 +440,33 @@ class AndroidCallerIdResolver @Inject constructor(
                 } else null
             }
             if (cached.source == "NONE" && now - cached.updatedAt <= MISS_TTL_MS) return null
+        }
+
+        if (callerIdOnlineEnabled) {
+            val firstSlot = preferredSimSlot?.takeIf { it in 0..1 } ?: 0
+            val region = simRegionCode()
+            for (slot in listOf(firstSlot, 1 - firstSlot)) {
+                val token = try {
+                    sessions.readSession(slot)
+                } catch (error: Exception) {
+                    android.util.Log.w("CallerId", "Could not read session for SIM ${slot + 1}: ${error.javaClass.simpleName}")
+                    null
+                } ?: continue
+                val name = try {
+                    withTimeoutOrNull(2_400L) { onlineClient.lookup(number, region, token) }
+                } catch (error: Exception) {
+                    android.util.Log.w("CallerId", "Online lookup failed: ${error.javaClass.simpleName}")
+                    null
+                } ?: continue
+                directory.cacheLookup(number, name, "ONLINE", "ONLINE")
+                return CallerResolution(
+                    name = name,
+                    photoUri = null,
+                    badge = CallerBadge(CallerBadgeKind.BUSINESS, "ONLINE"),
+                    fromContacts = false,
+                    source = "ONLINE",
+                )
+            }
         }
 
         val hit = withTimeoutOrNull(2_400L) {
@@ -425,6 +484,19 @@ class AndroidCallerIdResolver @Inject constructor(
         }
         directory.cacheLookup(number, "", null, "NONE")
         return null
+    }
+
+    private fun simRegionCode(): String {
+        val simCountry = try {
+            context.getSystemService(android.telephony.TelephonyManager::class.java)
+                ?.simCountryIso
+                .orEmpty()
+        } catch (error: SecurityException) {
+            android.util.Log.w("CallerId", "SIM region unavailable: ${error.javaClass.simpleName}")
+            ""
+        }
+        return simCountry.takeIf { it.length == 2 }?.uppercase(Locale.ROOT)
+            ?: Locale.getDefault().country.uppercase(Locale.ROOT)
     }
 
     private fun verificationBadge(status: Int): CallerBadge? {

@@ -1,6 +1,7 @@
 package com.dualphone.app.feature.contacts
 
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
@@ -142,6 +143,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -160,18 +162,39 @@ fun ContactListBody(
     val selection by vm.selectionState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { !it }) context.toast(context.getString(R.string.msg_import_permission))
+    }
     val importer: ImportViewModel = hiltViewModel()
     val openVcf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-        importer.import(text, null)
+        try {
+            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            if (text == null) importer.reportReadFailure(false) else importer.import(text, null)
+        } catch (error: SecurityException) {
+            importer.reportReadFailure(true)
+        } catch (error: IOException) {
+            importer.reportReadFailure(false)
+        }
     }
     BackHandler(enabled = onPickContact == null && selection.isNotEmpty()) {
         vm.clearSelection()
     }
     LaunchedEffect(vm) { vm.messages.collect { context.toast(messageTextStatic(context, it)) } }
-    LaunchedEffect(importer) { importer.messages.collect { context.toast(messageTextStatic(context, it)) } }
+    LaunchedEffect(importer) {
+        importer.messages.collect { message ->
+            if (message == com.dualphone.app.feature.phone.UserMessage.IMPORT_PERMISSION) {
+                permission.launch(arrayOf(AppPermissions.READ_CONTACTS, AppPermissions.WRITE_CONTACTS))
+            } else {
+                context.toast(messageTextStatic(context, message))
+            }
+        }
+    }
+    LaunchedEffect(importer) {
+        importer.importCounts.collect { count ->
+            context.toast(context.getString(R.string.msg_import_ok_count, count))
+        }
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -893,8 +916,21 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
                             }
                             ContactQuickAction(Icons.Filled.Share, stringResource(R.string.action_share)) {
                                 scope.launch {
-                                    val vcf = vm.vcard().ifBlank { VCard.write(contact) }
-                                    shareVcf(context, vcf)
+                                    try {
+                                        val vcf = vm.vcard().ifBlank { VCard.write(contact) }
+                                        if (vcf.isBlank()) {
+                                            context.toast(context.getString(R.string.msg_export_empty))
+                                        } else {
+                                            shareVcf(context, vcf)
+                                            context.toast(context.getString(R.string.msg_export_ok_count, 1))
+                                        }
+                                    } catch (error: SecurityException) {
+                                        context.toast(context.getString(R.string.msg_export_permission))
+                                    } catch (error: IOException) {
+                                        context.toast(context.getString(R.string.msg_export_failed))
+                                    } catch (error: ActivityNotFoundException) {
+                                        context.toast(context.getString(R.string.msg_export_failed))
+                                    }
                                 }
                             }
                         }

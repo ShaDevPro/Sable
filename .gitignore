@@ -58,6 +58,9 @@ local.properties
 .env
 .env.*
 
+# === Keystore sans extension standard (nom hors convention) : ne jamais committer ===
+/DualPhone/android/app/dualphonesablekeystore
+
 # === Build outputs, binary artifacts, IDE caches, and logs ===
 *.apk
 *.aab

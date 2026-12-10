@@ -21,6 +21,16 @@ val releaseSigningConfigured =
         !releaseSigningProperties.getProperty("keyAlias").isNullOrBlank() &&
         !releaseSigningProperties.getProperty("keyPassword").isNullOrBlank() &&
         rootProject.file(releaseStoreFile).isFile
+val callerIdApiBaseUrl = providers.gradleProperty("callerIdApiBaseUrl")
+    .orElse("https://sable-back.vercel.app")
+    .get()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+val truecallerClientId = providers.gradleProperty("truecallerClientId")
+    .orElse("vc2_eyydzurahlopqjhxmrm52pcxp2qm3hkqqhemmcu")
+    .get()
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.dualphone.app"
@@ -30,10 +40,13 @@ android {
         applicationId = "com.dualphone.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.0.36"
+        versionCode = 40
+        versionName = "1.0.39"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+        buildConfigField("String", "CALLER_ID_API_BASE_URL", "\"$callerIdApiBaseUrl\"")
+        buildConfigField("String", "TRUECALLER_CLIENT_ID", "\"$truecallerClientId\"")
+        manifestPlaceholders["truecallerClientId"] = truecallerClientId
     }
 
     signingConfigs {
@@ -49,8 +62,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -142,6 +155,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.truecaller.android.sdk:truecaller-sdk:3.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

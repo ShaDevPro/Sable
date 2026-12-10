@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -68,6 +71,7 @@ import com.dualphone.app.core.common.CallFilter
 import com.dualphone.app.core.common.CallGroup
 import com.dualphone.app.core.common.CallerBadge
 import com.dualphone.app.core.common.PhoneIndexEntry
+import com.dualphone.app.core.common.ltrSafe
 import com.dualphone.app.core.common.Resource
 import com.dualphone.app.core.database.CallerDirectoryStore
 import com.dualphone.app.core.database.CallerEntryEntity
@@ -349,6 +353,9 @@ private fun GroupRow(
                         fontWeight = if (group.newMissedCount > 0) FontWeight.SemiBold else FontWeight.Medium,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    group.latest.simLabel?.takeIf { it.isNotBlank() }?.let { sim ->
+                        SimTagBadge(sim)
+                    }
                     if (group.newMissedCount > 0) {
                         Text(
                             group.newMissedCount.coerceAtMost(99).toString(),
@@ -361,16 +368,24 @@ private fun GroupRow(
                         )
                     }
                 }
+                if (!resolvedName.isNullOrBlank() && !group.restricted && group.displayNumber.isNotBlank()) {
+                    Text(
+                        ltrSafe(group.displayNumber),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CallKindIcon(group.latest.kind, Modifier.size(15.dp))
                     Spacer(Modifier.width(5.dp))
                     val durationPart = if (group.latest.durationSec > 0) " · ${durationLabel(group.latest.durationSec)}" else ""
                     Text(
                         "${kindLabel(group.latest.kind)} · ${relativeLabel(System.currentTimeMillis(), group.latest.dateMillis)}" +
-                            (group.latest.simLabel?.let { " · $it" } ?: "") +
                             durationPart +
                             clueText +
-                            if (group.count > 1) " · ${stringResource(R.string.call_count_label, group.count)}" else "",
+                            if (group.count > 1) " · ${stringResource(R.string.call_count_short, group.count)}" else "",
                         modifier = Modifier.weight(1f),
                         color = callKindColor(group.latest.kind),
                         maxLines = 1,
@@ -409,6 +424,35 @@ private fun GroupRow(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SimTagBadge(sim: String) {
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                Icons.Filled.SimCard,
+                contentDescription = null,
+                modifier = Modifier.size(10.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                sim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.widthIn(max = 84.dp),
+            )
         }
     }
 }

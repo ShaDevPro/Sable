@@ -49,7 +49,9 @@ data class Settings(
     val backupTree: String = "",
     val backupDays: Int = 0,
     val backupPass: String = "",
+    val onboardingDone: Boolean = false,
     val imported: Boolean = false,
+    val splashSeen: Boolean = false,
 )
 
 /**
@@ -65,7 +67,7 @@ data class BlockPolicy(
     val windowOrNull: Pair<Int, Int>? get() = if (silentEnabled) silentStartMin to silentEndMin else null
 }
 
-class SettingsStore(context: Context) {
+class SettingsStore(context: Context, private val vault: Vault = Vault(context)) {
     private val dataStore = context.applicationContext.settingsDataStore
 
     val flow: Flow<Settings> = dataStore.data
@@ -89,7 +91,46 @@ class SettingsStore(context: Context) {
         .map { it[Keys.screeningPinHash] != null }
         .catch { emit(false) }
 
+    val hiddenPasswordSetFlow: Flow<Boolean> = dataStore.data
+        .map { it[Keys.hiddenPasswordHash] != null }
+        .catch { emit(false) }
+
+    val onlineCallerIdEnabledFlow: Flow<Boolean> = dataStore.data
+        .map { it[Keys.onlineCallerIdEnabled] ?: false }
+        .catch { emit(false) }
+
+    val onlineCallerIdConnectedFlow: Flow<Boolean> = dataStore.data
+        .map { it[Keys.onlineCallerIdSession1] != null || it[Keys.onlineCallerIdSession2] != null }
+        .catch { emit(false) }
+
     suspend fun get(): Settings = flow.first()
+
+    suspend fun setOnlineCallerIdEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.onlineCallerIdEnabled] = enabled }
+    }
+
+    suspend fun saveOnlineCallerIdSession(slot: Int, installationId: String?) {
+        val key = onlineCallerIdSessionKey(slot)
+        val encrypted = installationId?.takeIf(String::isNotBlank)?.let(vault::encrypt)
+        dataStore.edit { values ->
+            if (encrypted == null) values.remove(key) else values[key] = encrypted
+        }
+    }
+
+    suspend fun onlineCallerIdSession(slot: Int): String? {
+        val encrypted = dataStore.data.first()[onlineCallerIdSessionKey(slot)] ?: return null
+        return vault.decrypt(encrypted)
+    }
+
+    /** Marque le splash de première installation comme déjà vu (jamais rejoué ensuite). */
+    suspend fun setSplashSeen(value: Boolean) {
+        update { it.copy(splashSeen = value) }
+    }
+
+    /** Marque l'onboarding comme terminé : ne sera plus affiché au lancement suivant. */
+    suspend fun setOnboardingDone(value: Boolean) {
+        update { it.copy(onboardingDone = value) }
+    }
 
     suspend fun update(block: (Settings) -> Settings) {
         val current = get()
@@ -236,6 +277,30 @@ class SettingsStore(context: Context) {
         return hashPin(pin, saltHex.hexToBytes()) == expected
     }
 
+    suspend fun setHiddenPassword(password: String?) {
+        require(password == null || password.length >= 4) { "Hidden-space password must be at least 4 characters." }
+        dataStore.edit { values ->
+            if (password == null) {
+                values.remove(Keys.hiddenPasswordSalt)
+                values.remove(Keys.hiddenPasswordHash)
+            } else {
+                val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+                values[Keys.hiddenPasswordSalt] = salt.toHex()
+                values[Keys.hiddenPasswordHash] = hashPin(password, salt)
+            }
+        }
+    }
+
+    suspend fun hiddenPasswordMatches(password: String): Boolean {
+        val prefs = dataStore.data.first()
+        val saltHex = prefs[Keys.hiddenPasswordSalt] ?: return false
+        val expected = prefs[Keys.hiddenPasswordHash] ?: return false
+        return MessageDigest.isEqual(
+            expected.hexToBytes(),
+            hashPin(password, saltHex.hexToBytes()).hexToBytes(),
+        )
+    }
+
     private fun Preferences.toPolicy() = BlockPolicy(
         mode = this[Keys.blockMode]?.takeIf { it.isNotBlank() } ?: "BLACKLIST",
         silentEnabled = this[Keys.silentEnabled] ?: false,
@@ -276,7 +341,9 @@ class SettingsStore(context: Context) {
         backupTree = this[Keys.backupTree] ?: "",
         backupDays = this[Keys.backupDays] ?: 0,
         backupPass = this[Keys.backupPass] ?: "",
+        onboardingDone = this[Keys.onboarding] ?: false,
         imported = this[Keys.imported] ?: false,
+        splashSeen = this[Keys.splashSeen] ?: false,
     )
 
     private fun androidx.datastore.preferences.core.MutablePreferences.write(s: Settings) {
@@ -299,7 +366,9 @@ class SettingsStore(context: Context) {
         this[Keys.backupTree] = s.backupTree
         this[Keys.backupDays] = s.backupDays
         this[Keys.backupPass] = s.backupPass
+        this[Keys.onboarding] = s.onboardingDone
         this[Keys.imported] = s.imported
+        this[Keys.splashSeen] = s.splashSeen
     }
 
     private object Keys {
@@ -322,7 +391,9 @@ class SettingsStore(context: Context) {
         val backupTree = stringPreferencesKey("backup_tree")
         val backupDays = intPreferencesKey("backup_days")
         val backupPass = stringPreferencesKey("backup_pass")
+        val onboarding = booleanPreferencesKey("onboarding")
         val imported = booleanPreferencesKey("imported")
+        val splashSeen = booleanPreferencesKey("splash_seen")
         val sharedAppearanceInitialized = booleanPreferencesKey("shared_appearance_initialized")
         val sharedContactSims = stringPreferencesKey("shared_contact_sims")
         val sharedBlockedNumbers = stringPreferencesKey("shared_blocked_numbers")
@@ -333,5 +404,16 @@ class SettingsStore(context: Context) {
         val silentEnd = intPreferencesKey("silent_end_min")
         val screeningPinSalt = stringPreferencesKey("screening_pin_salt")
         val screeningPinHash = stringPreferencesKey("screening_pin_hash")
+        val hiddenPasswordSalt = stringPreferencesKey("hidden_password_salt")
+        val hiddenPasswordHash = stringPreferencesKey("hidden_password_hash")
+        val onlineCallerIdEnabled = booleanPreferencesKey("online_caller_id_enabled")
+        val onlineCallerIdSession1 = stringPreferencesKey("online_caller_id_session_1")
+        val onlineCallerIdSession2 = stringPreferencesKey("online_caller_id_session_2")
+    }
+
+    private fun onlineCallerIdSessionKey(slot: Int) = when (slot) {
+        0 -> Keys.onlineCallerIdSession1
+        1 -> Keys.onlineCallerIdSession2
+        else -> throw IllegalArgumentException("SIM slot must be 0 or 1")
     }
 }

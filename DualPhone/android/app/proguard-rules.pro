@@ -1,5 +1,7 @@
-# R8 is disabled for the delivery APK so Telecom / Hilt entry points cannot be
-# stripped on devices we cannot retest here. Rules below are ready if minify is enabled.
+# R8 (minify + shrinkResources) est actif sur la release. Ces règles verrouillent
+# les points d'entrée Telecom / Hilt / Room afin qu'ils ne soient jamais supprimés
+# ni renommés par l'optimiseur.
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -keep class com.dualphone.app.** { *; }
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
@@ -12,3 +14,4 @@
 -keep class * extends android.app.Service
 -keep class * extends android.content.BroadcastReceiver
 -keep class * extends android.appwidget.AppWidgetProvider
+-dontwarn javax.annotation.**

@@ -674,3 +674,41 @@ fun shouldUseLightPhotoOverlay(topLuminance: Float, overallLuminance: Float): Bo
     val weighted = (topLuminance.coerceIn(0f, 1f) * 0.65f) + (overallLuminance.coerceIn(0f, 1f) * 0.35f)
     return weighted >= 0.58f
 }
+
+enum class CallVibrationEvent { NONE, ANSWERED, ENDED }
+
+data class CallFeedbackState(
+    val wasOutgoingSetup: Boolean = false,
+    val hasBeenActive: Boolean = false,
+    val hasTerminated: Boolean = false,
+)
+
+/** Calcule l'événement de vibration lors d'une transition d'état d'appel. */
+fun evaluateCallFeedback(
+    prev: CallFeedbackState,
+    newState: LiveCallState,
+): Pair<CallFeedbackState, CallVibrationEvent> = when (newState) {
+    LiveCallState.DIALING,
+    LiveCallState.CONNECTING,
+    LiveCallState.SELECT_ACCOUNT -> {
+        val next = if (prev.hasBeenActive || prev.wasOutgoingSetup) prev else prev.copy(wasOutgoingSetup = true)
+        next to CallVibrationEvent.NONE
+    }
+    LiveCallState.ACTIVE -> {
+        val event = if (prev.wasOutgoingSetup && !prev.hasBeenActive && !prev.hasTerminated) {
+            CallVibrationEvent.ANSWERED
+        } else {
+            CallVibrationEvent.NONE
+        }
+        prev.copy(hasBeenActive = true) to event
+    }
+    LiveCallState.DISCONNECTED -> {
+        val event = if (!prev.hasTerminated && (prev.hasBeenActive || prev.wasOutgoingSetup)) {
+            CallVibrationEvent.ENDED
+        } else {
+            CallVibrationEvent.NONE
+        }
+        prev.copy(hasTerminated = true) to event
+    }
+    else -> prev to CallVibrationEvent.NONE
+}

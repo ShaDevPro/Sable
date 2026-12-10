@@ -5,9 +5,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.appcompat.app.AppCompatActivity
@@ -16,8 +13,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -33,19 +33,28 @@ import app.sable.ui.BlockedScreen
 import app.sable.ui.ChatScreen
 import app.sable.ui.CleanerScreen
 import app.sable.ui.ComposeScreen
+import app.sable.ui.AboutScreen
+import app.sable.ui.AppUpdatePromptHost
+import app.sable.ui.HelpScreen
 import app.sable.ui.InboxScreen
 import app.sable.ui.LabelsScreen
 import app.sable.ui.LockScreen
 import app.sable.ui.OnboardingScreen
+import app.sable.ui.PrivacyPolicyScreen
 import app.sable.ui.RulesScreen
 import app.sable.ui.SableTheme
 import app.sable.ui.ScheduledScreen
 import app.sable.ui.ScreeningScreen
 import app.sable.ui.SearchScreen
+import app.sable.ui.ShareAppScreen
 import app.sable.ui.SettingsScreen
+import app.sable.ui.SplashBackdrop
+import app.sable.ui.SplashScreen
+import app.sable.ui.TermsScreen
 import app.sable.ui.TemplatesScreen
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.launch
 
 val LocalGraph = staticCompositionLocalOf<AppGraph> { error("graph") }
 
@@ -61,6 +70,7 @@ class MainActivity : AppCompatActivity() {
                 CompositionLocalProvider(LocalGraph provides graph) {
                     val settings by graph.settings.flow.collectAsState(initial = null)
                     var unlocked by remember { mutableStateOf(false) }
+                    val scope = rememberCoroutineScope()
                     val lifecycleOwner = LocalLifecycleOwner.current
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
@@ -71,16 +81,18 @@ class MainActivity : AppCompatActivity() {
                     }
                     val current = settings
                     when {
-                        current == null -> Surface(
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.background,
-                        ) {}
+                        // Préférences pas encore lues : fond de marque neutre (aucun flash blanc).
+                        current == null -> SplashBackdrop()
+                        // Splash premium : uniquement à la toute première installation.
+                        !current.splashSeen -> SplashScreen(onFinish = { scope.launch { graph.settings.setSplashSeen(true) } })
                         current.appLock && !unlocked -> LockScreen(onUnlocked = { unlocked = true })
+                        // Onboarding tant qu'il n'a jamais été terminé — même si Sable est déjà l'app SMS
+                        // par défaut (même logique que DualPhone) : rôle + autorisations + import.
+                        !current.onboardingDone -> OnboardingScreen(onReady = { scope.launch { graph.settings.setOnboardingDone(true) } })
                         else -> {
-                            val start = if (graph.messaging.isDefaultSms()) "inbox" else "onboarding"
                             val intentGeneration = graph.intents.collectAsState().value
-                            NavHost(navController = nav, startDestination = start) {
-                                composable("onboarding") { OnboardingScreen(onReady = { nav.navigate("inbox") { popUpTo("onboarding") { inclusive = true } } }) }
+                            Box(Modifier.fillMaxSize()) {
+                                NavHost(navController = nav, startDestination = "inbox") {
                                 composable("inbox") {
                                     InboxScreen(
                                         onOpen = { nav.navigate("chat/$it") },
@@ -106,6 +118,11 @@ class MainActivity : AppCompatActivity() {
                                         open = { nav.navigate(it) },
                                     )
                                 }
+                                composable("privacy-policy") { PrivacyPolicyScreen(onBack = { nav.popBackStack() }) }
+                                composable("terms") { TermsScreen(onBack = { nav.popBackStack() }) }
+                                composable("help") { HelpScreen(onBack = { nav.popBackStack() }) }
+                                composable("about") { AboutScreen(onBack = { nav.popBackStack() }) }
+                                composable("share-app") { ShareAppScreen(onBack = { nav.popBackStack() }) }
                                 composable("ai-settings") { AiSettingsScreen(onBack = { nav.popBackStack() }) }
                                 composable("backup") { BackupScreen(onBack = { nav.popBackStack() }) }
                                 composable("cleaner") { CleanerScreen(onBack = { nav.popBackStack() }) }
@@ -126,19 +143,21 @@ class MainActivity : AppCompatActivity() {
                                 }
                                 composable("scheduled") { ScheduledScreen(onBack = { nav.popBackStack() }) }
                                 composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate("chat/$it") }) }
-                            }
-                            LaunchedEffect(intentGeneration) {
-                                val hasPendingIntent =
-                                    graph.pendingConversationId != null ||
-                                        graph.pendingRecipientAddress != null ||
-                                        graph.composeNumbers.isNotBlank() ||
-                                        graph.composeBody.isNotBlank()
-                                if (hasPendingIntent && !nav.popBackStack("inbox", inclusive = false)) {
-                                    nav.navigate("inbox") {
-                                        popUpTo(nav.graph.startDestinationId) { inclusive = true }
-                                        launchSingleTop = true
+                                }
+                                LaunchedEffect(intentGeneration) {
+                                    val hasPendingIntent =
+                                        graph.pendingConversationId != null ||
+                                            graph.pendingRecipientAddress != null ||
+                                            graph.composeNumbers.isNotBlank() ||
+                                            graph.composeBody.isNotBlank()
+                                    if (hasPendingIntent && !nav.popBackStack("inbox", inclusive = false)) {
+                                        nav.navigate("inbox") {
+                                            popUpTo(nav.graph.startDestinationId) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
                                     }
                                 }
+                                AppUpdatePromptHost()
                             }
                         }
                     }

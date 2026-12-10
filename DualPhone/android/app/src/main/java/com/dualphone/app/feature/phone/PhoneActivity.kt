@@ -8,6 +8,9 @@ import android.provider.ContactsContract
 import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +22,11 @@ import com.dualphone.app.core.common.EmailField
 import com.dualphone.app.core.common.PhoneField
 import com.dualphone.app.core.common.PhoneNumbers
 import com.dualphone.app.core.designsystem.DualPhoneTheme
+import com.dualphone.app.core.common.ThemeMode
+import com.dualphone.app.core.update.AppUpdatePromptHost
 import com.dualphone.app.feature.settings.OnboardingScreen
+import com.dualphone.app.feature.settings.SplashBackdrop
+import com.dualphone.app.feature.settings.SplashScreen
 import com.dualphone.app.notify.CallNotifier
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -36,18 +43,25 @@ class PhoneActivity : AppCompatActivity() {
         dialRequest = if (savedInstanceState == null) request else request.copy(placeImmediately = false)
         setContent {
             val shell: ShellViewModel = hiltViewModel()
-            val prefs by shell.preferences.collectAsStateWithLifecycle()
-            DualPhoneTheme(prefs.themeMode) {
-                if (!prefs.onboardingDone) {
-                    OnboardingScreen()
-                } else {
-                    val request = dialRequest
-                    PhoneNav(
-                        request.number,
-                        request.placeImmediately,
-                        request.openKeypad,
-                        request.sequence,
-                    )
+            val prefs by shell.preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+            DualPhoneTheme(prefs?.themeMode ?: ThemeMode.SYSTEM) {
+                val current = prefs
+                when {
+                    current == null -> SplashBackdrop()
+                    !current.splashSeen -> SplashScreen { shell.finishSplash() }
+                    !current.onboardingDone -> OnboardingScreen()
+                    else -> {
+                        val request = dialRequest
+                        Box(Modifier.fillMaxSize()) {
+                            PhoneNav(
+                                request.number,
+                                request.placeImmediately,
+                                request.openKeypad,
+                                request.sequence,
+                            )
+                            AppUpdatePromptHost()
+                        }
+                    }
                 }
             }
         }
@@ -107,22 +121,29 @@ class ContactsActivity : AppCompatActivity() {
         contactRequest = readContactRequest(intent, 1)
         setContent {
             val shell: ShellViewModel = hiltViewModel()
-            val prefs by shell.preferences.collectAsStateWithLifecycle()
-            DualPhoneTheme(prefs.themeMode) {
-                if (!prefs.onboardingDone) {
-                    OnboardingScreen()
-                } else {
-                    val request = contactRequest
-                    ContactsNav(
-                        request.contactId,
-                        request.pickMode,
-                        request.sequence,
-                        ::returnPickedContact,
-                        insertRequested = request.insertRequested,
-                        insertDraft = request.insertDraft,
-                        onInsertCancelled = ::cancelInsert,
-                        onInsertSaved = ::returnInsertedContact,
-                    )
+            val prefs by shell.preferencesFlow.collectAsStateWithLifecycle(initialValue = null)
+            DualPhoneTheme(prefs?.themeMode ?: ThemeMode.SYSTEM) {
+                val current = prefs
+                when {
+                    current == null -> SplashBackdrop()
+                    !current.splashSeen -> SplashScreen { shell.finishSplash() }
+                    !current.onboardingDone -> OnboardingScreen()
+                    else -> {
+                        val request = contactRequest
+                        Box(Modifier.fillMaxSize()) {
+                            ContactsNav(
+                                request.contactId,
+                                request.pickMode,
+                                request.sequence,
+                                ::returnPickedContact,
+                                insertRequested = request.insertRequested,
+                                insertDraft = request.insertDraft,
+                                onInsertCancelled = ::cancelInsert,
+                                onInsertSaved = ::returnInsertedContact,
+                            )
+                            AppUpdatePromptHost()
+                        }
+                    }
                 }
             }
         }

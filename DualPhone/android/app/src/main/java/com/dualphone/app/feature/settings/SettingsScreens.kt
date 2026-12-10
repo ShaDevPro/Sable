@@ -6,7 +6,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +37,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
@@ -79,6 +86,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +99,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -99,7 +109,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.dualphone.app.BuildConfig
@@ -125,6 +139,7 @@ import com.dualphone.app.feature.phone.messageTextStatic
 import com.dualphone.app.feature.phone.simLabel
 import com.dualphone.app.feature.phone.statusLabel
 import com.dualphone.app.feature.phone.toast
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -132,94 +147,349 @@ fun OnboardingScreen(shell: ShellViewModel = hiltViewModel(), telecom: com.dualp
     val vm: com.dualphone.app.feature.phone.DialpadViewModel = hiltViewModel()
     val prefs by shell.preferences.collectAsStateWithLifecycle()
     val sims by vm.sims.collectAsStateWithLifecycle()
-    var step by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    val contactsPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-    val phonePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val role = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
-        Text(stringResource(R.string.onb_step, step + 1, 9), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        when (step) {
-            0 -> Info(stringResource(R.string.onb_phone_title), stringResource(R.string.onb_phone_body))
-            1 -> Info(stringResource(R.string.onb_contacts_title), stringResource(R.string.onb_contacts_body))
-            2 -> {
-                Info(stringResource(R.string.onb_language_title), stringResource(R.string.onb_language_body))
-                Choice(stringResource(R.string.settings_language_system), prefs.language == AppLanguage.SYSTEM) { shell.setLanguage(AppLanguage.SYSTEM) }
-                Choice(stringResource(R.string.lang_fr), prefs.language == AppLanguage.FR) { shell.setLanguage(AppLanguage.FR) }
-                Choice(stringResource(R.string.lang_en), prefs.language == AppLanguage.EN) { shell.setLanguage(AppLanguage.EN) }
-                Choice(stringResource(R.string.lang_ar), prefs.language == AppLanguage.AR) { shell.setLanguage(AppLanguage.AR) }
-            }
-            3 -> {
-                Info(stringResource(R.string.onb_theme_title), stringResource(R.string.onb_theme_body))
-                ThemeChoices(prefs.themeMode) { shell.setTheme(it) }
-            }
-            4 -> Info(stringResource(R.string.onb_perm_title), stringResource(R.string.onb_perm_body))
-            5 -> {
-                Info(stringResource(R.string.perm_contacts), stringResource(R.string.onb_contacts_perm))
-                DualButton(stringResource(R.string.action_grant)) { contactsPerm.launch(AppPermissions.contacts) }
-            }
-            6 -> {
-                Info(stringResource(R.string.perm_phone), stringResource(R.string.onb_calls_perm))
-                DualButton(stringResource(R.string.action_grant)) {
-                    phonePerm.launch(AppPermissions.phone + AppPermissions.callLog)
-                }
-            }
-            7 -> {
-                Info(stringResource(R.string.onb_sim_title), stringResource(R.string.onb_sim_body))
-                val active = sims.filter { it.active }
-                Text(
-                    when {
-                        active.size >= 2 -> active.joinToString("\n") { simLabel(it) }
-                        active.size == 1 -> stringResource(R.string.onb_sim_mono)
-                        else -> stringResource(R.string.onb_sim_none)
-                    },
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            }
-            else -> {
-                Info(stringResource(R.string.onb_role_title), stringResource(R.string.onb_role_body))
-                DualButton(stringResource(R.string.action_make_default)) {
-                    val gateway = (context.applicationContext as com.dualphone.app.DualPhoneApplication).telecomGateway()
-                    val intent = gateway.dialerRoleIntent()
-                    if (intent != null) role.launch(intent) else context.toast(context.getString(R.string.dialer_yes))
-                }
-                if (Build.VERSION.SDK_INT >= 33) {
-                    Spacer(Modifier.height(8.dp))
-                    DualButton(stringResource(R.string.action_notifications), secondary = true) {
-                        notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+    var step by remember { mutableIntStateOf(0) }
+    val totalSteps = 9
+
+    // Re-vérifie les autorisations dès que l'écran reprend le focus (retour du dialogue système).
+    var permTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val contactsPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permTick++ }
+    val phonePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permTick++ }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permTick++ }
+    val role = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permTick++ }
+
+    val gateway = remember { (context.applicationContext as com.dualphone.app.DualPhoneApplication).telecomGateway() }
+    val contactsOk = remember(permTick) { context.granted(AppPermissions.READ_CONTACTS) }
+    val phoneOk = remember(permTick) {
+        context.granted(AppPermissions.CALL_PHONE) && context.granted(AppPermissions.READ_CALL_LOG)
+    }
+    val isDefaultDialer = remember(permTick) { gateway.isDefaultDialer() }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
+                    DualButton(
+                        text = if (step == totalSteps - 1) stringResource(R.string.onb_done) else stringResource(R.string.action_continue),
+                    ) {
+                        if (step == totalSteps - 1) shell.finishOnboarding() else step += 1
+                    }
+                    if (step < totalSteps - 1) {
+                        Spacer(Modifier.height(8.dp))
+                        DualButton(stringResource(R.string.action_skip), secondary = true) { shell.finishOnboarding() }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        DualButton(if (step == 8) stringResource(R.string.onb_done) else stringResource(R.string.action_continue)) {
-            if (step == 8) shell.finishOnboarding() else step += 1
-        }
-        if (step < 8) {
-            Spacer(Modifier.height(8.dp))
-            DualButton(stringResource(R.string.action_skip), secondary = true) { shell.finishOnboarding() }
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+        ) {
+            Spacer(Modifier.height(20.dp))
+            OnbHero()
+            Spacer(Modifier.height(22.dp))
+            OnbProgress(step = step, total = totalSteps)
+            Spacer(Modifier.height(22.dp))
+            when (step) {
+                0 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.Phone, Color(0xFF1E88E5), stringResource(R.string.onb_phone_title), stringResource(R.string.onb_phone_body))
+                }
+                1 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.Contacts, Color(0xFF00897B), stringResource(R.string.onb_contacts_title), stringResource(R.string.onb_contacts_body))
+                }
+                2 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.Language, Color(0xFF009688), stringResource(R.string.onb_language_title), stringResource(R.string.onb_language_body))
+                    Spacer(Modifier.height(14.dp))
+                    OnbChoice(stringResource(R.string.settings_language_system), prefs.language == AppLanguage.SYSTEM) { shell.setLanguage(AppLanguage.SYSTEM) }
+                    OnbChoice(stringResource(R.string.lang_fr), prefs.language == AppLanguage.FR) { shell.setLanguage(AppLanguage.FR) }
+                    OnbChoice(stringResource(R.string.lang_en), prefs.language == AppLanguage.EN) { shell.setLanguage(AppLanguage.EN) }
+                    OnbChoice(stringResource(R.string.lang_ar), prefs.language == AppLanguage.AR) { shell.setLanguage(AppLanguage.AR) }
+                }
+                3 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.Palette, MaterialTheme.colorScheme.primary, stringResource(R.string.onb_theme_title), stringResource(R.string.onb_theme_body))
+                    Spacer(Modifier.height(14.dp))
+                    ThemeChoices(prefs.themeMode) { shell.setTheme(it) }
+                }
+                4 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.Security, Color(0xFFF57C00), stringResource(R.string.onb_perm_title), stringResource(R.string.onb_perm_body))
+                }
+                5 -> OnbPermissionCard(
+                    icon = Icons.Filled.Contacts,
+                    tint = Color(0xFF00897B),
+                    title = stringResource(R.string.perm_contacts),
+                    body = stringResource(R.string.onb_contacts_perm),
+                    granted = contactsOk,
+                ) { contactsPerm.launch(AppPermissions.contacts) }
+                6 -> OnbPermissionCard(
+                    icon = Icons.Filled.Phone,
+                    tint = Color(0xFF1E88E5),
+                    title = stringResource(R.string.perm_phone),
+                    body = stringResource(R.string.onb_calls_perm),
+                    granted = phoneOk,
+                ) { phonePerm.launch(AppPermissions.phone + AppPermissions.callLog) }
+                7 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.SimCard, Color(0xFF00897B), stringResource(R.string.onb_sim_title), stringResource(R.string.onb_sim_body))
+                    Spacer(Modifier.height(14.dp))
+                    val active = sims.filter { it.active }
+                    OnbNote(
+                        when {
+                            active.size >= 2 -> active.joinToString("\n") { simLabel(it) }
+                            active.size == 1 -> stringResource(R.string.onb_sim_mono)
+                            else -> stringResource(R.string.onb_sim_none)
+                        },
+                    )
+                }
+                else -> OnbStepCard {
+                    OnbHeading(Icons.Filled.Shield, Color(0xFF6A1B9A), stringResource(R.string.onb_role_title), stringResource(R.string.onb_role_body))
+                    Spacer(Modifier.height(16.dp))
+                    OnbStatusChip(granted = isDefaultDialer)
+                    Spacer(Modifier.height(14.dp))
+                    DualButton(stringResource(R.string.action_make_default)) {
+                        val intent = gateway.dialerRoleIntent()
+                        if (intent != null) role.launch(intent) else context.toast(context.getString(R.string.dialer_yes))
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        Spacer(Modifier.height(8.dp))
+                        DualButton(stringResource(R.string.action_notifications), secondary = true) {
+                            notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
 
 @Composable
-private fun Info(title: String, body: String) {
-    Text(title, style = MaterialTheme.typography.headlineMedium)
-    Spacer(Modifier.height(8.dp))
-    Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(16.dp))
+private fun OnbHero() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Call, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("DUALPHONE", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.onb_greeting), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick).padding(14.dp),
-    )
+private fun OnbProgress(step: Int, total: Int) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.onb_step, step + 1, total),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.weight(1f))
+            Text("${((step + 1) * 100) / total}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth((step + 1).toFloat() / total)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnbStepCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+    ) {
+        Column(Modifier.padding(20.dp), content = content)
+    }
+}
+
+@Composable
+private fun OnbHeading(icon: ImageVector, tint: Color, title: String, body: String) {
+    Box(
+        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+    }
+    Spacer(Modifier.height(14.dp))
+    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    Spacer(Modifier.height(8.dp))
+    Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun OnbNote(text: String) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(text, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun OnbStatusChip(granted: Boolean) {
+    val tint = if (granted) Color(0xFF2E7D32) else Color(0xFFF57C00)
+    Row(
+        modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(tint.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (granted) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (granted) stringResource(R.string.perm_granted) else stringResource(R.string.perm_denied),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = tint,
+        )
+    }
+}
+
+@Composable
+private fun OnbPermissionCard(icon: ImageVector, tint: Color, title: String, body: String, granted: Boolean, onGrant: () -> Unit) {
+    OnbStepCard {
+        OnbHeading(icon, tint, title, body)
+        Spacer(Modifier.height(16.dp))
+        OnbStatusChip(granted)
+        if (!granted) {
+            Spacer(Modifier.height(14.dp))
+            DualButton(stringResource(R.string.action_grant), onClick = onGrant)
+        }
+    }
+}
+
+@Composable
+private fun OnbChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        )
+        if (selected) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+// -------------------------------------------------------------
+// SPLASH PREMIÈRE INSTALLATION
+// -------------------------------------------------------------
+
+/** Fond de marque affiché pendant la lecture des préférences : suit le thème clair/sombre. */
+@Composable
+fun SplashBackdrop() {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+}
+
+/**
+ * Splash premium affiché uniquement à la toute première installation :
+ * l'appelant le monte tant que [UserPreferences.splashSeen] est faux.
+ */
+@Composable
+fun SplashScreen(onFinish: () -> Unit) {
+    var play by remember { mutableStateOf(false) }
+    val alpha by animateFloatAsState(if (play) 1f else 0f, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "splashAlpha")
+    val scale by animateFloatAsState(if (play) 1f else 0.82f, animationSpec = tween(800, easing = FastOutSlowInEasing), label = "splashScale")
+    val rise by animateFloatAsState(if (play) 0f else 26f, animationSpec = tween(800, easing = FastOutSlowInEasing), label = "splashRise")
+    LaunchedEffect(Unit) {
+        play = true
+        delay(1500)
+        onFinish()
+    }
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+                translationY = rise
+            },
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(104.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(30.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Call, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(52.dp))
+            }
+            Spacer(Modifier.height(26.dp))
+            Text(
+                "DUALPHONE",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                letterSpacing = 6.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(R.string.splash_tagline),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
 }
 
 @Composable
@@ -599,6 +869,26 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
                     )
                     HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     PremiumSettingItem(
+                        title = stringResource(R.string.settings_vibrate_answer),
+                        subtitle = stringResource(R.string.settings_vibrate_answer_sub),
+                        icon = Icons.Filled.Vibration,
+                        iconTint = Color(0xFF8E24AA),
+                        trailing = {
+                            Switch(checked = prefs.vibrateOnAnswer, onCheckedChange = shell::setVibrateOnAnswer)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.settings_vibrate_hangup),
+                        subtitle = stringResource(R.string.settings_vibrate_hangup_sub),
+                        icon = Icons.Filled.CallEnd,
+                        iconTint = Color(0xFFE53935),
+                        trailing = {
+                            Switch(checked = prefs.vibrateOnHangup, onCheckedChange = shell::setVibrateOnHangup)
+                        },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
                         title = stringResource(R.string.settings_quick_replies),
                         subtitle = stringResource(R.string.quick_replies_hint),
                         icon = Icons.Filled.Sms,
@@ -613,20 +903,6 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
                         iconTint = Color(0xFF3949AB),
                         trailing = {
                             Switch(checked = prefs.callerIdEnabled, onCheckedChange = shell::setCallerIdEnabled)
-                        },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                    PremiumSettingItem(
-                        title = stringResource(R.string.settings_caller_id_online),
-                        subtitle = stringResource(R.string.settings_caller_id_online_sub),
-                        icon = Icons.Filled.Public,
-                        iconTint = Color(0xFF0288D1),
-                        trailing = {
-                            Switch(
-                                checked = prefs.callerIdOnline,
-                                enabled = prefs.callerIdEnabled,
-                                onCheckedChange = shell::setCallerIdOnline,
-                            )
                         },
                     )
                 }
@@ -674,6 +950,14 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
                         icon = Icons.Filled.Delete,
                         iconTint = Color(0xFFD32F2F),
                         onClick = { nav.navigate("trash") },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.backup_title),
+                        subtitle = stringResource(R.string.backup_settings_sub),
+                        icon = Icons.Filled.Backup,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        onClick = { nav.navigate("backup") },
                     )
                     HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     PremiumSettingItem(
@@ -748,16 +1032,39 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
                         icon = Icons.Filled.CheckCircle,
                         iconTint = Color(0xFF00897B),
                     )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.settings_terms),
+                        subtitle = stringResource(R.string.settings_terms_sub),
+                        icon = Icons.Filled.Info,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        onClick = { nav.navigate("terms") },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.settings_help),
+                        subtitle = stringResource(R.string.settings_help_sub),
+                        icon = Icons.Filled.Info,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        onClick = { nav.navigate("help") },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.settings_share),
+                        subtitle = stringResource(R.string.settings_share_sub),
+                        icon = Icons.Filled.Info,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        onClick = { nav.navigate("share-app") },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.settings_about),
+                        subtitle = stringResource(R.string.settings_about_sub),
+                        icon = Icons.Filled.Info,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        onClick = { nav.navigate("about") },
+                    )
                 }
-            }
-
-            item {
-                Text(
-                    stringResource(R.string.about_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                )
             }
         }
     }
@@ -971,48 +1278,6 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
 // -------------------------------------------------------------
 // SUB-SCREENS MODERNISÉS
 // -------------------------------------------------------------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PrivacyScreen(onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_privacy), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        bottomBar = { CopyrightFooter() },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            SettingsCard {
-                Column(Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF2E7D32).copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Filled.Shield, null, tint = Color(0xFF2E7D32))
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Text("Protection de la vie privée", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(stringResource(R.string.privacy_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
