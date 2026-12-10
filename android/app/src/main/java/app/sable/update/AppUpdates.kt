@@ -51,14 +51,15 @@ suspend fun fetchLatestAppRelease(appId: String, currentVersion: String): AppRel
             val assetName = json.getString("assetName")
             val downloadUrl = json.getString("downloadUrl")
             val digest = json.getString("sha256")
-            val assetPrefix = when (appId) {
-                "sable" -> "Sable-"
-                "dualphone" -> "DualPhone-"
+            val releaseTag = when (appId) {
+                "sable" -> "Sable"
+                "dualphone" -> "DualPhone"
                 else -> throw IOException("Unknown app update identifier")
             }
-            val expectedUrl = "https://github.com/ShaDevPro/Sable/releases/download/Sable/$assetName"
-            if (!version.matches(Regex("""\d+\.\d+\.\d+""")) ||
-                assetName != "$assetPrefix$version.apk" ||
+            val expectedUrl = "https://github.com/ShaDevPro/Sable/releases/download/$releaseTag/app-release.apk"
+            if (json.getString("releaseTag") != releaseTag ||
+                !version.matches(Regex("""\d+\.\d+\.\d+""")) ||
+                assetName != "app-release.apk" ||
                 downloadUrl != expectedUrl ||
                 Uri.parse(downloadUrl).let { it.scheme != "https" || it.host != "github.com" } ||
                 !digest.matches(Regex("""[a-fA-F0-9]{64}"""))
