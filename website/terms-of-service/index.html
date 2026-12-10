@@ -1,127 +1,145 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f5f3ed" />
+    <meta name="theme-color" content="#f4f3ed" />
     <meta
       name="description"
-      content="Version provisoire des conditions d’utilisation de Sable et DualPhone."
+      content="Conditions d’utilisation de Sable, DualPhone et du site Sable."
+      data-i18n-content="meta.termsDescription"
     />
-    <title>Conditions d’utilisation — Sable</title>
+    <title data-i18n="meta.termsTitle">Conditions d’utilisation — Sable</title>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/i18n.js"></script>
   </head>
-  <body>
+  <body class="legal-page">
     <header class="site-header">
-      <a class="brand" href="/" aria-label="Sable, accueil">
+      <a class="brand" href="/" aria-label="Sable, accueil" data-i18n-aria="common.home">
         <span class="brand-mark" aria-hidden="true">S</span><span>Sable</span>
       </a>
-      <a class="header-link" href="/">← Retour au site</a>
+      <div class="header-actions">
+        <label class="language-picker">
+          <span class="sr-only" data-i18n="language.label">Langue du site</span>
+          <select id="language-select" aria-label="Langue du site" data-i18n-aria="language.label">
+            <option value="auto" data-i18n="language.auto">Automatique</option>
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </label>
+        <a class="header-cta" href="/#downloads" data-i18n="nav.getApps">Obtenir les APK</a>
+      </div>
     </header>
+
     <main class="legal-main">
-      <p class="legal-kicker">Sable · documents provisoires</p>
-      <h1>Conditions d’utilisation</h1>
-      <p class="legal-intro">
-        Les règles de base pour utiliser Sable et DualPhone. Cette première version est une maquette
-        à compléter avant toute publication officielle.
+      <a class="back-link" href="/" data-i18n="legal.back">← Retour à Sable</a>
+      <p class="section-kicker legal-kicker" data-i18n="legal.kicker">INFORMATIONS JURIDIQUES</p>
+      <h1 data-i18n="terms.title">Conditions d’utilisation</h1>
+      <p class="legal-intro" data-i18n="terms.intro">
+        Les règles de base pour utiliser les applications Sable et DualPhone ainsi que ce site.
       </p>
       <aside class="draft-notice">
-        <strong>Version de travail — non définitive</strong>
-        <p>
+        <strong data-i18n="legal.draftTitle">Document en cours de finalisation</strong>
+        <p data-i18n="terms.draftText">
           L’éditeur est S.H.A. dev, établi en Algérie. L’adresse de publication, les règles locales
           applicables et les modalités définitives des services distants restent à confirmer. Ce
-          texte ne remplace pas une validation juridique.
+          document doit être vérifié avant publication officielle et ne constitue pas un avis
+          juridique.
         </p>
       </aside>
 
       <section class="legal-section">
-        <h2>1. Objet et éditeur</h2>
-        <p>
+        <h2 data-i18n="terms.s1Title">1. Objet et éditeur</h2>
+        <p data-i18n="terms.s1Text">
           Ces conditions décrivent l’utilisation des applications Android Sable (SMS/MMS) et
-          DualPhone (téléphone et contacts), ainsi que du site de présentation. L’éditeur juridique
-          est S.H.A. dev, établi en Algérie. L’adresse de publication et les règles applicables
-          seront précisées dans la version définitive.
+          DualPhone (téléphone et contacts), ainsi que du site de présentation. L’éditeur est
+          S.H.A. dev, établi en Algérie. L’adresse de publication et les règles applicables seront
+          précisées dans la version définitive.
         </p>
       </section>
       <section class="legal-section">
-        <h2>2. Fonctions et autorisations</h2>
-        <p>
+        <h2 data-i18n="terms.s2Title">2. Fonctions et autorisations</h2>
+        <p data-i18n="terms.s2TextOne">
           Les fonctions disponibles dépendent de la version, de l’appareil, d’Android et des
           autorisations choisies. Pour fournir les fonctions demandées, les applications peuvent
           utiliser les rôles Android SMS ou Téléphone et accéder, avec votre permission, aux
           messages, contacts, journaux d’appels ou à la localisation lorsque vous choisissez de
           partager votre position.
         </p>
-        <p>
+        <p data-i18n="terms.s2TextTwo">
           Vous pouvez gérer les autorisations dans les réglages Android. Le refus ou le retrait
           d’une autorisation peut empêcher la fonction correspondante de fonctionner.
         </p>
       </section>
       <section class="legal-section">
-        <h2>3. Utilisation responsable</h2>
-        <p>
+        <h2 data-i18n="terms.s3Title">3. Utilisation responsable</h2>
+        <p data-i18n="terms.s3TextOne">
           Vous restez responsable des messages et contenus que vous envoyez, des destinataires
           choisis et du respect des lois applicables. Les SMS, MMS, appels et données mobiles
           peuvent entraîner des frais facturés par votre opérateur.
         </p>
-        <p>
+        <p data-i18n="terms.s3TextTwo">
           N’utilisez pas les applications pour des communications illicites, non sollicitées ou
           trompeuses. L’application ne remplace pas les services d’urgence; leur disponibilité
           dépend de l’appareil, du réseau et de l’opérateur.
         </p>
       </section>
       <section class="legal-section">
-        <h2>4. Services connectés facultatifs</h2>
-        <p>
+        <h2 data-i18n="terms.s4Title">4. Services connectés facultatifs</h2>
+        <p data-i18n="terms.s4TextOne">
           Certaines fonctions nécessitent une connexion Internet. Une recherche d’identification
           d’appelant transmet le numéro recherché au service distant configuré. Si vous lancez une
           fonction d’IA, le texte nécessaire à cette demande est envoyé au service Sable puis peut
           être transmis au fournisseur d’IA configuré.
         </p>
-        <p>
+        <p data-i18n="terms.s4TextTwo">
           Ces fonctions dépendent de services tiers, de leur disponibilité et de leurs propres
           conditions. Les traitements et durées de conservation côté serveur restent à confirmer
           avant publication définitive.
         </p>
       </section>
       <section class="legal-section">
-        <h2>5. Sauvegardes et appareil</h2>
-        <p>
+        <h2 data-i18n="terms.s5Title">5. Sauvegardes et appareil</h2>
+        <p data-i18n="terms.s5Text">
           Les sauvegardes sont déclenchées par l’utilisateur. Vous êtes responsable de leur
           emplacement, de la protection du fichier et de la conservation de tout mot de passe
           nécessaire. Protégez également l’accès à votre appareil et à vos comptes de stockage.
         </p>
       </section>
       <section class="legal-section">
-        <h2>6. Disponibilité et garanties</h2>
-        <p>
+        <h2 data-i18n="terms.s6Title">6. Disponibilité et garanties</h2>
+        <p data-i18n="terms.s6Text">
           Le logiciel est fourni en l’état dans la mesure permise par la loi. Aucune disponibilité
           continue ni compatibilité avec chaque appareil n’est garantie. Rien dans ces conditions ne
           limite un droit qui ne peut légalement être exclu.
         </p>
       </section>
       <section class="legal-section">
-        <h2>7. Contact et version définitive</h2>
-        <p>
-          Pour toute question sur ces conditions, écris à
-          <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. L’identité légale de
-          l’adresse de publication et les règles locales applicables restent à préciser avant
-          publication officielle. Cette page est une maquette, pas la version définitive des
-          conditions du service.
+        <h2 data-i18n="terms.s7Title">7. Contact et version définitive</h2>
+        <p data-i18n-html="terms.s7Text">
+          Pour toute question sur ces conditions, écrivez à
+          <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. L’identité légale
+          de l’adresse de publication et les règles locales applicables restent à préciser avant
+          publication officielle. Cette page doit être complétée avant publication officielle.
         </p>
       </section>
     </main>
+
     <footer class="site-footer">
-      <a class="brand" href="/" aria-label="Sable, accueil">
+      <a class="brand" href="/" aria-label="Sable, accueil" data-i18n-aria="common.home">
         <span class="brand-mark" aria-hidden="true">S</span><span>Sable</span>
       </a>
-      <nav class="footer-links" aria-label="Liens légaux">
-        <a href="/terms-of-service/">Conditions d’utilisation</a>
-        <a href="/privacy-policy/">Confidentialité</a>
-        <a href="https://github.com/ShaDevPro/Sable">GitHub ↗</a>
+      <p class="footer-tagline" data-i18n="footer.tagline">Vos communications. Chez vous.</p>
+      <nav class="footer-links" aria-label="Informations" data-i18n-aria="footer.nav">
+        <a href="/privacy-policy/" data-i18n="nav.privacy">Confidentialité</a>
+        <a href="/" data-i18n="legal.backHome">Accueil</a>
       </nav>
-      <span class="footer-note">Site provisoire · 2026</span>
+      <span class="footer-signoff" data-i18n="footer.signoff">Conçu pour Android</span>
     </footer>
+    <div class="copyright-bar" role="note" data-i18n="footer.copyright">
+      © 2026 S.H.A. dev. All rights reserved.
+    </div>
   </body>
 </html>
