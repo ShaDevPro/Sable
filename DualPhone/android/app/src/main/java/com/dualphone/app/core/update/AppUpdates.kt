@@ -52,17 +52,19 @@ suspend fun fetchLatestAppRelease(appId: String, currentVersion: String): AppRel
             val assetName = json.getString("assetName")
             val downloadUrl = json.getString("downloadUrl")
             val digest = json.getString("sha256")
-            val releaseTag = when (appId) {
-                "sable" -> "Sable"
-                "dualphone" -> "DualPhone"
+            val expectedAssetName = when (appId) {
+                "sable" -> "Sable.apk"
+                "dualphone" -> "DualPhone.apk"
                 else -> throw IOException("Unknown app update identifier")
             }
-            val expectedUrl = "https://github.com/ShaDevPro/Sable/releases/download/$releaseTag/app-release.apk"
-            if (json.getString("releaseTag") != releaseTag ||
+            val apiBaseUri = Uri.parse(BuildConfig.CALLER_ID_API_BASE_URL)
+            val expectedUrl = "${BuildConfig.CALLER_ID_API_BASE_URL.trimEnd('/')}/apk/$expectedAssetName"
+            if (
                 !version.matches(Regex("""\d+\.\d+\.\d+""")) ||
-                assetName != "app-release.apk" ||
+                assetName != expectedAssetName ||
                 downloadUrl != expectedUrl ||
-                Uri.parse(downloadUrl).let { it.scheme != "https" || it.host != "github.com" } ||
+                apiBaseUri.scheme != "https" ||
+                Uri.parse(downloadUrl).let { it.scheme != "https" || it.host != apiBaseUri.host } ||
                 !digest.matches(Regex("""[a-fA-F0-9]{64}"""))
             ) {
                 throw IOException("Update service returned invalid release metadata")
