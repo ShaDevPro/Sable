@@ -7,8 +7,7 @@ export const translations = {
     "meta.privacyDescription":
       "Politique de confidentialité de Sable et DualPhone : données utilisées sur l’appareil et fonctions en ligne facultatives.",
     "meta.termsTitle": "Conditions d’utilisation — Sable",
-    "meta.termsDescription":
-      "Conditions d’utilisation de Sable, DualPhone et du site Sable.",
+    "meta.termsDescription": "Conditions d’utilisation de Sable, DualPhone et du site Sable.",
     "common.home": "Sable, accueil",
     "nav.label": "Navigation principale",
     "nav.suite": "La suite",
@@ -67,8 +66,7 @@ export const translations = {
     "downloads.messagesCategory": "MESSAGES · SMS / MMS",
     "downloads.phoneCategory": "TÉLÉPHONE · CONTACTS",
     "downloads.version": "Version",
-    "downloads.sableDescription":
-      "Messagerie, pièces jointes et prise en charge double SIM.",
+    "downloads.sableDescription": "Messagerie, pièces jointes et prise en charge double SIM.",
     "downloads.dualDescription":
       "Composeur, appels et carnet d’adresses dans une application dédiée.",
     "downloads.downloadSable": "Télécharger Sable",
@@ -103,8 +101,7 @@ export const translations = {
     "privacy.s1Text":
       "Les fonctions de messagerie, de téléphone et de contacts utilisent des données sur l’appareil et les fournisseurs système Android. Selon les fonctions activées et les permissions accordées, cela peut inclure :",
     "privacy.s1Item1": "SMS, MMS, contenus, pièces jointes et numéros associés;",
-    "privacy.s1Item2":
-      "contacts, favoris, historique des appels et préférences de l’application;",
+    "privacy.s1Item2": "contacts, favoris, historique des appels et préférences de l’application;",
     "privacy.s1Item3":
       "coordonnées de localisation, uniquement si vous choisissez de partager votre position;",
     "privacy.s1Item4": "fichiers de sauvegarde créés à votre demande.",
@@ -126,16 +123,16 @@ export const translations = {
       "Les durées de conservation et les journaux techniques du service distant d’identification d’appelant et d’IA n’ont pas encore été vérifiés. Ils doivent être documentés avant la publication définitive. Les fournisseurs tiers appliquent aussi leurs propres règles.",
     "privacy.s4Title": "4. Site et hébergement",
     "privacy.s4Text":
-      "Cette vitrine est statique et ne comporte ni compte ni formulaire. L’hébergeur peut recevoir des données techniques de connexion (par exemple l’adresse IP, l’heure et le navigateur) nécessaires à la livraison et à la sécurité. Si le site est hébergé sur Vercel, consultez sa <a href=\"https://vercel.com/legal/privacy-notice\">politique de confidentialité</a>.",
+      'Cette vitrine est statique et ne comporte ni compte ni formulaire. L’hébergeur peut recevoir des données techniques de connexion (par exemple l’adresse IP, l’heure et le navigateur) nécessaires à la livraison et à la sécurité. Si le site est hébergé sur Vercel, consultez sa <a href="https://vercel.com/legal/privacy-notice">politique de confidentialité</a>.',
     "privacy.s5Title": "5. Partage avec des tiers",
     "privacy.s5Text":
       "Les données envoyées par les fonctions facultatives peuvent être traitées par l’hébergement, le service Sable, les opérateurs mobiles et les fournisseurs concernés. La liste exacte des sous-traitants et leurs durées de conservation doivent être confirmées avant lancement.",
     "privacy.s6Title": "6. Vos choix",
     "privacy.s6Text":
-      "Vous pouvez refuser ou retirer les permissions Android, désactiver les fonctions en ligne, éviter d’y saisir des informations sensibles et supprimer localement les données de l’application. Pour les demandes concernant des données traitées à distance, écrivez à <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>.",
+      'Vous pouvez refuser ou retirer les permissions Android, désactiver les fonctions en ligne, éviter d’y saisir des informations sensibles et supprimer localement les données de l’application. Pour les demandes concernant des données traitées à distance, écrivez à <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>.',
     "privacy.s7Title": "7. Contact et mises à jour",
     "privacy.s7Text":
-      "Le responsable du traitement est S.H.A. dev, établi en Algérie. Pour les demandes concernant vos données ou l’exercice de vos droits, écrivez à <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>. L’adresse de publication et les modalités d’exercice des droits selon les règles applicables restent à préciser. Cette page doit être complétée avant publication officielle.",
+      'Le responsable du traitement est S.H.A. dev, établi en Algérie. Pour les demandes concernant vos données ou l’exercice de vos droits, écrivez à <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. L’adresse de publication et les modalités d’exercice des droits selon les règles applicables restent à préciser. Cette page doit être complétée avant publication officielle.',
     "terms.title": "Conditions d’utilisation",
     "terms.intro":
       "Les règles de base pour utiliser les applications Sable et DualPhone ainsi que ce site.",
@@ -167,7 +164,7 @@ export const translations = {
       "Le logiciel est fourni en l’état dans la mesure permise par la loi. Aucune disponibilité continue ni compatibilité avec chaque appareil n’est garantie. Rien dans ces conditions ne limite un droit qui ne peut légalement être exclu.",
     "terms.s7Title": "7. Contact et version définitive",
     "terms.s7Text":
-      "Pour toute question sur ces conditions, écrivez à <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>. L’identité légale de l’adresse de publication et les règles locales applicables restent à préciser avant publication officielle. Cette page doit être complétée avant publication officielle.",
+      'Pour toute question sur ces conditions, écrivez à <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. L’identité légale de l’adresse de publication et les règles locales applicables restent à préciser avant publication officielle. Cette page doit être complétée avant publication officielle.',
   },
   en: {
     "meta.homeTitle": "Sable — Your communications. In your hands.",
@@ -221,8 +218,7 @@ export const translations = {
     "principles.kicker": "MADE FOR EVERYDAY USE",
     "principles.title": "Simple by design.<br />Nothing in the way.",
     "principles.localTitle": "You stay in control",
-    "principles.localText":
-      "Core features use Android and the permissions you choose to grant.",
+    "principles.localText": "Core features use Android and the permissions you choose to grant.",
     "principles.optionalTitle": "Online features, when you choose",
     "principles.optionalText":
       "Connected tools are optional and send the data they need when you use them.",
@@ -240,19 +236,16 @@ export const translations = {
     "downloads.dualDescription": "A dialer, calls and address book in a dedicated app.",
     "downloads.downloadSable": "Download Sable",
     "downloads.downloadDual": "Download DualPhone",
-    "downloads.installNote":
-      "Android may ask you to allow app installations from this source.",
+    "downloads.installNote": "Android may ask you to allow app installations from this source.",
     "install.kicker": "GETTING STARTED",
     "install.title": "Set up in<br />a few steps.",
-    "install.intro":
-      "Install both APKs, then choose which apps handle your messages and calls.",
+    "install.intro": "Install both APKs, then choose which apps handle your messages and calls.",
     "install.stepOneTitle": "Download",
     "install.stepOneText": "Get the Sable and DualPhone APKs using the buttons above.",
     "install.stepTwoTitle": "Install",
     "install.stepTwoText": "Open each file and confirm the installation in Android.",
     "install.stepThreeTitle": "Choose your defaults",
-    "install.stepThreeText":
-      "Follow Android’s prompts to select the default SMS and Phone apps.",
+    "install.stepThreeText": "Follow Android’s prompts to select the default SMS and Phone apps.",
     "footer.tagline": "Your communications. In your hands.",
     "footer.nav": "Information",
     "footer.signoff": "Made for Android",
@@ -291,16 +284,16 @@ export const translations = {
       "Retention periods and technical logs for the remote caller-identification and AI services have not yet been verified. They must be documented before final publication. Third-party providers also apply their own policies.",
     "privacy.s4Title": "4. Website and hosting",
     "privacy.s4Text":
-      "This showcase is a static website with no account or form. The host may receive technical connection data (such as your IP address, time and browser) needed to deliver and secure the site. If hosted on Vercel, see its <a href=\"https://vercel.com/legal/privacy-notice\">privacy notice</a>.",
+      'This showcase is a static website with no account or form. The host may receive technical connection data (such as your IP address, time and browser) needed to deliver and secure the site. If hosted on Vercel, see its <a href="https://vercel.com/legal/privacy-notice">privacy notice</a>.',
     "privacy.s5Title": "5. Sharing with third parties",
     "privacy.s5Text":
       "Data sent by optional features may be processed by the hosting provider, the Sable service, mobile carriers and relevant providers. The exact list of processors and their retention periods must be confirmed before launch.",
     "privacy.s6Title": "6. Your choices",
     "privacy.s6Text":
-      "You can deny or withdraw Android permissions, turn off online features, avoid entering sensitive information in them and clear app data locally. For requests about data processed remotely, contact <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>.",
+      'You can deny or withdraw Android permissions, turn off online features, avoid entering sensitive information in them and clear app data locally. For requests about data processed remotely, contact <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>.',
     "privacy.s7Title": "7. Contact and updates",
     "privacy.s7Text":
-      "The data controller is S.H.A. dev, based in Algeria. For requests about your data or your rights, contact <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>. The publication address and procedures under applicable law still need to be specified. This page must be completed before official publication.",
+      'The data controller is S.H.A. dev, based in Algeria. For requests about your data or your rights, contact <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. The publication address and procedures under applicable law still need to be specified. This page must be completed before official publication.',
     "terms.title": "Terms of use",
     "terms.intro": "Basic terms for using the Sable and DualPhone apps and this website.",
     "terms.draftText":
@@ -331,7 +324,7 @@ export const translations = {
       "To the extent permitted by law, the software is provided as is. Continuous availability and compatibility with every device are not guaranteed. Nothing in these terms limits a right that cannot legally be excluded.",
     "terms.s7Title": "7. Contact and final version",
     "terms.s7Text":
-      "For questions about these terms, contact <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>. The legal identity at the publication address and applicable local rules must be specified before official publication. This page must be completed before official publication.",
+      'For questions about these terms, contact <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. The legal identity at the publication address and applicable local rules must be specified before official publication. This page must be completed before official publication.',
   },
   ar: {
     "meta.homeTitle": "Sable — تواصلك، بيدك",
@@ -384,8 +377,7 @@ export const translations = {
     "principles.kicker": "مصمم للاستخدام اليومي",
     "principles.title": "بساطة واضحة.<br />بلا تعقيد.",
     "principles.localTitle": "التحكم بيدك",
-    "principles.localText":
-      "تعتمد الوظائف الأساسية على Android والأذونات التي تختار منحها.",
+    "principles.localText": "تعتمد الوظائف الأساسية على Android والأذونات التي تختار منحها.",
     "principles.optionalTitle": "الميزات المتصلة، عند الحاجة",
     "principles.optionalText":
       "الأدوات المتصلة اختيارية، ولا ترسل البيانات اللازمة إلا عند استخدامها.",
@@ -403,19 +395,16 @@ export const translations = {
     "downloads.dualDescription": "لوحة اتصال ومكالمات ودفتر عناوين ضمن تطبيق مخصص.",
     "downloads.downloadSable": "تنزيل Sable",
     "downloads.downloadDual": "تنزيل DualPhone",
-    "downloads.installNote":
-      "قد يطلب Android السماح بتثبيت التطبيقات من هذا المصدر.",
+    "downloads.installNote": "قد يطلب Android السماح بتثبيت التطبيقات من هذا المصدر.",
     "install.kicker": "ابدأ الاستخدام",
     "install.title": "الإعداد<br />في خطوات بسيطة.",
-    "install.intro":
-      "ثبّت ملفي APK، ثم اختر التطبيقات التي ستدير رسائلك ومكالماتك.",
+    "install.intro": "ثبّت ملفي APK، ثم اختر التطبيقات التي ستدير رسائلك ومكالماتك.",
     "install.stepOneTitle": "التنزيل",
     "install.stepOneText": "نزّل تطبيقي Sable وDualPhone من الزرين أعلاه.",
     "install.stepTwoTitle": "التثبيت",
     "install.stepTwoText": "افتح كل ملف وأكّد التثبيت في Android.",
     "install.stepThreeTitle": "اختيار التطبيقات الافتراضية",
-    "install.stepThreeText":
-      "اتبع تعليمات Android لاختيار تطبيقَي الرسائل والهاتف الافتراضيين.",
+    "install.stepThreeText": "اتبع تعليمات Android لاختيار تطبيقَي الرسائل والهاتف الافتراضيين.",
     "footer.tagline": "تواصلك، بيدك.",
     "footer.nav": "معلومات",
     "footer.signoff": "مصمم لنظام Android",
@@ -454,16 +443,16 @@ export const translations = {
       "لم يتم بعد التحقق من مدد الاحتفاظ والسجلات التقنية لخدمات التعرّف على المتصل والذكاء الاصطناعي عن بُعد. يجب توثيقها قبل النشر النهائي. كما يطبق مزودو الخدمات الخارجيون سياساتهم الخاصة.",
     "privacy.s4Title": "4. الموقع والاستضافة",
     "privacy.s4Text":
-      "هذا الموقع تعريفي ثابت ولا يتضمن حساباً أو نموذجاً. قد يتلقى مزود الاستضافة بيانات اتصال تقنية (مثل عنوان IP والوقت والمتصفح) اللازمة لعرض الموقع وتأمينه. إذا استُضيف الموقع على Vercel، فراجع <a href=\"https://vercel.com/legal/privacy-notice\">إشعار الخصوصية</a> الخاص بها.",
+      'هذا الموقع تعريفي ثابت ولا يتضمن حساباً أو نموذجاً. قد يتلقى مزود الاستضافة بيانات اتصال تقنية (مثل عنوان IP والوقت والمتصفح) اللازمة لعرض الموقع وتأمينه. إذا استُضيف الموقع على Vercel، فراجع <a href="https://vercel.com/legal/privacy-notice">إشعار الخصوصية</a> الخاص بها.',
     "privacy.s5Title": "5. المشاركة مع أطراف أخرى",
     "privacy.s5Text":
       "قد تعالج الاستضافة وخدمة Sable ومشغلو الهاتف والمزودون المعنيون البيانات التي ترسلها الميزات الاختيارية. يجب تأكيد القائمة الدقيقة للجهات المعالجة ومدد احتفاظها قبل الإطلاق.",
     "privacy.s6Title": "6. خياراتك",
     "privacy.s6Text":
-      "يمكنك رفض أذونات Android أو سحبها، وتعطيل الميزات المتصلة، وتجنب إدخال معلومات حساسة فيها، وحذف بيانات التطبيق محلياً. للاستفسارات المتعلقة بالبيانات التي تُعالج عن بُعد، راسل <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>.",
+      'يمكنك رفض أذونات Android أو سحبها، وتعطيل الميزات المتصلة، وتجنب إدخال معلومات حساسة فيها، وحذف بيانات التطبيق محلياً. للاستفسارات المتعلقة بالبيانات التي تُعالج عن بُعد، راسل <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>.',
     "privacy.s7Title": "7. التواصل والتحديثات",
     "privacy.s7Text":
-      "المسؤول عن معالجة البيانات هو S.H.A. dev، ومقره في الجزائر. للاستفسار عن بياناتك أو ممارسة حقوقك، راسل <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>. لا يزال عنوان النشر وإجراءات ممارسة الحقوق وفق القواعد المعمول بها بحاجة إلى تحديد. يجب استكمال هذه الصفحة قبل النشر الرسمي.",
+      'المسؤول عن معالجة البيانات هو S.H.A. dev، ومقره في الجزائر. للاستفسار عن بياناتك أو ممارسة حقوقك، راسل <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. لا يزال عنوان النشر وإجراءات ممارسة الحقوق وفق القواعد المعمول بها بحاجة إلى تحديد. يجب استكمال هذه الصفحة قبل النشر الرسمي.',
     "terms.title": "شروط الاستخدام",
     "terms.intro": "الشروط الأساسية لاستخدام تطبيقي Sable وDualPhone وهذا الموقع.",
     "terms.draftText":
@@ -494,6 +483,6 @@ export const translations = {
       "يُقدَّم البرنامج «كما هو» بالقدر الذي يسمح به القانون. لا نضمن التوفر المستمر أو التوافق مع كل جهاز. ولا تحد هذه الشروط من أي حق لا يجوز استبعاده قانوناً.",
     "terms.s7Title": "7. التواصل والنسخة النهائية",
     "terms.s7Text":
-      "للاستفسار عن هذه الشروط، راسل <a href=\"mailto:s.h.a.dev.pro@gmail.com\">s.h.a.dev.pro@gmail.com</a>. يجب تحديد الهوية القانونية وعنوان النشر والقواعد المحلية المطبقة قبل النشر الرسمي. يجب استكمال هذه الصفحة قبل النشر الرسمي.",
+      'للاستفسار عن هذه الشروط، راسل <a href="mailto:s.h.a.dev.pro@gmail.com">s.h.a.dev.pro@gmail.com</a>. يجب تحديد الهوية القانونية وعنوان النشر والقواعد المحلية المطبقة قبل النشر الرسمي. يجب استكمال هذه الصفحة قبل النشر الرسمي.',
   },
 };

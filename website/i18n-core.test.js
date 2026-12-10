@@ -32,9 +32,9 @@ test("all pages have complete translations in all three locales", async () => {
     new URL("./terms-of-service/index.html", import.meta.url),
   ];
   const html = (await Promise.all(pages.map((url) => readFile(url, "utf8")))).join("\n");
-  const referencedKeys = [
-    ...html.matchAll(/data-i18n(?:-html|-aria|-content)?="([^"]+)"/g),
-  ].map((match) => match[1]);
+  const referencedKeys = [...html.matchAll(/data-i18n(?:-html|-aria|-content)?="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
   const localeKeys = Object.keys(translations.fr).sort();
 
   for (const locale of ["en", "ar"]) {
