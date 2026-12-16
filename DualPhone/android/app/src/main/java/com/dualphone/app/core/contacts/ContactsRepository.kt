@@ -38,6 +38,7 @@ import com.dualphone.app.core.common.DeletedContact
 import com.dualphone.app.core.common.DuplicateHit
 import com.dualphone.app.core.common.EmailField
 import com.dualphone.app.core.common.LabeledValue
+import com.dualphone.app.core.common.LinkedAppAction
 import com.dualphone.app.core.common.PhoneField
 import com.dualphone.app.core.common.PhoneIndexEntry
 import com.dualphone.app.core.common.PhoneNumbers
@@ -48,8 +49,10 @@ import com.dualphone.app.core.common.SyncStatus
 import com.dualphone.app.core.common.VCard
 import com.dualphone.app.core.common.accountKindOf
 import com.dualphone.app.core.common.accountPriority
+import com.dualphone.app.core.common.classifyLinkedMimeType
 import com.dualphone.app.core.common.deduplicateAddresses
 import com.dualphone.app.core.common.deduplicateEmails
+import com.dualphone.app.core.common.deduplicateLinkedActions
 import com.dualphone.app.core.common.deduplicatePhones
 import com.dualphone.app.core.common.deduplicateRelations
 import com.dualphone.app.core.common.deduplicateWebsites
@@ -164,6 +167,7 @@ class AndroidContactsRepository @Inject constructor(
         val websites = mutableListOf<String>()
         val relations = mutableListOf<LabeledValue>()
         val groups = mutableListOf<Long>()
+        val linked = mutableListOf<LinkedAppAction>()
         var middle = ""
         var prefix = ""
         var suffix = ""
@@ -241,6 +245,22 @@ class AndroidContactsRepository @Inject constructor(
                         customLabel = c.str(Relation.LABEL).orEmpty(),
                     )
                     GroupMembership.CONTENT_ITEM_TYPE -> groups += c.lng(GroupMembership.GROUP_ROW_ID)
+                    else -> {
+                        val mime = c.str(Data.MIMETYPE)
+                        val dataId = c.lng(Data._ID)
+                        classifyLinkedMimeType(mime)?.let { (app, action) ->
+                            if (dataId > 0L && mime != null) {
+                                linked += LinkedAppAction(
+                                    app = app,
+                                    action = action,
+                                    dataId = dataId,
+                                    mimeType = mime,
+                                    targetPackage = app.packageNames.first(),
+                                    phoneNumber = c.str(Data.DATA1).orEmpty(),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -262,6 +282,7 @@ class AndroidContactsRepository @Inject constructor(
             groupIds = groups.distinct(),
             account = raw?.let { AccountRef(it.second, it.third, accountKindOf(it.third)) },
             customRingtone = customRingtone,
+            linkedApps = deduplicateLinkedActions(linked),
         )
     }
 

@@ -22,6 +22,7 @@ import com.dualphone.app.core.common.CallerBadge
 import com.dualphone.app.core.common.InCallSnapshot
 import com.dualphone.app.core.common.LiveCall
 import com.dualphone.app.core.common.LiveCallState
+import com.dualphone.app.core.common.SimLine
 import com.dualphone.app.core.common.evaluateCallFeedback
 import com.dualphone.app.core.common.isProximityEligibleCall
 import com.dualphone.app.core.common.isCallWaiting
@@ -45,6 +46,7 @@ interface InCallSession {
     val snapshot: StateFlow<InCallSnapshot>
     fun answer()
     fun reject()
+    fun answerEndingCurrent()
     fun quickReply(text: String)
     fun disconnect()
     fun toggleHold()
@@ -84,6 +86,11 @@ class InCallHub @Inject constructor(
                 vibrateOnHangup = user.vibrateOnHangup
             }
         }
+        scope.launch {
+            // Cache des lignes SIM actives : alimente le badge SIM des écrans d'appel
+            // sans interroger SubscriptionManager à chaque changement d'état d'appel.
+            telecom.observeSims().collect { cachedSims = it }
+        }
     }
     @Suppress("DEPRECATION")
     private val proximityWakeLock = context.getSystemService(PowerManager::class.java)
@@ -93,6 +100,7 @@ class InCallHub @Inject constructor(
     private val calls = linkedMapOf<String, Tracked>()
     private val _snapshot = MutableStateFlow(InCallSnapshot())
     override val snapshot: StateFlow<InCallSnapshot> = _snapshot
+    @Volatile private var cachedSims: List<SimLine> = emptyList()
     var service: CallControls? = null
 
     private var mutedState = false
@@ -217,6 +225,19 @@ class InCallHub @Inject constructor(
 
     override fun answer() {
         foreground()?.answer(VideoProfile.STATE_AUDIO_ONLY)
+    }
+
+    /**
+     * Second appel : répond à l'appel entrant en raccrochant l'appel en cours
+     * (l'inverse du comportement par défaut qui le met en attente).
+     */
+    override fun answerEndingCurrent() {
+        val ringing = calls.values.firstOrNull { it.call.state == Call.STATE_RINGING }?.call ?: return
+        val current = calls.values.firstOrNull {
+            it.call.state == Call.STATE_ACTIVE || it.call.state == Call.STATE_HOLDING
+        }?.call
+        current?.disconnect()
+        ringing.answer(VideoProfile.STATE_AUDIO_ONLY)
     }
 
     override fun reject() {
@@ -396,7 +417,9 @@ class InCallHub @Inject constructor(
             calls = calls.values.map { tracked ->
                 val otherCalls = calls.values.filter { it.id != tracked.id }.map { mapState(it.call.state) }
                 val isWaiting = isCallWaiting(mapState(tracked.call.state), otherCalls)
-                tracked.toLive(isWaiting)
+                // Filet de sécurité : si le cache n'est pas encore rempli (tout premier appel),
+                // on interroge directement le gateway.
+                tracked.toLive(isWaiting, cachedSims.ifEmpty { telecom.simLines() })
             },
             isMuted = mutedState,
             route = routeState,
@@ -441,11 +464,6 @@ class InCallHub @Inject constructor(
     }
 
     private fun triggerCallVibration(event: CallVibrationEvent) {
-        val durationMs = when (event) {
-            CallVibrationEvent.ANSWERED -> 60L
-            CallVibrationEvent.ENDED -> 45L
-            CallVibrationEvent.NONE -> return
-        }
         runCatching {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 appContext.getSystemService(VibratorManager::class.java)?.defaultVibrator
@@ -454,7 +472,23 @@ class InCallHub @Inject constructor(
                 appContext.getSystemService(Vibrator::class.java)
             } ?: return
             if (!vibrator.hasVibrator()) return
-            vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+            // Effets prédéfinis (API 29+) : l'OEM fournit son haptique calibrée
+            // bien plus nette qu'un buzz brut ; repli one-shot sinon.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val effect = when (event) {
+                    CallVibrationEvent.ANSWERED -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                    CallVibrationEvent.ENDED -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                    CallVibrationEvent.NONE -> return
+                }
+                vibrator.vibrate(effect)
+            } else {
+                val durationMs = when (event) {
+                    CallVibrationEvent.ANSWERED -> 60L
+                    CallVibrationEvent.ENDED -> 45L
+                    CallVibrationEvent.NONE -> return
+                }
+                vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
         }
     }
 
@@ -471,11 +505,14 @@ class InCallHub @Inject constructor(
         var forwarded: Boolean = false
         var feedbackState: CallFeedbackState = CallFeedbackState()
 
-        fun toLive(isWaiting: Boolean = false): LiveCall {
+        fun toLive(isWaiting: Boolean = false, sims: List<SimLine> = emptyList()): LiveCall {
             val details = call.details
             val number = details?.handle?.schemeSpecificPart.orEmpty()
             val caps = details?.callCapabilities ?: 0
             val cause = details?.disconnectCause
+            // Ligne SIM sollicitée : l'id du PhoneAccountHandle est le subscriptionId.
+            val line = details?.accountHandle?.id?.toIntOrNull()
+                ?.let { id -> sims.firstOrNull { it.subscriptionId == id } }
             return LiveCall(
                 id = id,
                 number = number,
@@ -484,7 +521,9 @@ class InCallHub @Inject constructor(
                 photoUri = photo,
                 state = mapState(call.state),
                 connectTimeMillis = details?.connectTimeMillis?.takeIf { it > 0 },
-                simLabel = null,
+                simLabel = line?.let { it.carrier.ifBlank { it.displayName }.ifBlank { "SIM ${it.slotIndex + 1}" } },
+                simIndex = line?.slotIndex?.plus(1),
+                simNumber = line?.number?.takeIf { it.isNotBlank() },
                 capabilities = CallCapabilities(
                     hold = caps and Call.Details.CAPABILITY_HOLD != 0 || caps and Call.Details.CAPABILITY_SUPPORT_HOLD != 0,
                     mute = true,

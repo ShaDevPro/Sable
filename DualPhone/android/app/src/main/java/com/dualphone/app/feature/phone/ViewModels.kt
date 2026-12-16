@@ -32,6 +32,7 @@ import com.dualphone.app.core.common.NameOrder
 import com.dualphone.app.core.common.PhoneField
 import com.dualphone.app.core.common.EmailField
 import com.dualphone.app.core.common.PhoneNumbers
+import com.dualphone.app.core.common.selectLastUsedContactNumber
 import com.dualphone.app.core.common.PhoneIndexEntry
 import com.dualphone.app.core.common.PlaceCallResult
 import com.dualphone.app.core.common.Resource
@@ -241,6 +242,12 @@ class DialpadViewModel @Inject constructor(
                 report(telecom.placeCall(number, null))
                 return@launch
             }
+            if (PhoneNumbers.isMmiCode(number)) {
+                // *#06#, *123#… : exécutés directement par le framework téléphonie,
+                // sans sélection de SIM (même comportement que le composeur système).
+                report(telecom.placeCall(number, null))
+                return@launch
+            }
             val contactPreferred = contactId?.let { simsStore.get(it) }
             val global = prefs.preferences.first().preferredSubscriptionId
             val active = telecom.simLines().filter { it.active }
@@ -283,6 +290,7 @@ class RecentsViewModel @Inject constructor(
     private val index: PhoneIndexSource,
     private val callerDirectoryStore: CallerDirectoryStore,
     private val callerId: CallerIdResolver,
+    private val prefs: PreferencesRepository,
 ) : ViewModel() {
     val callerDirectory: StateFlow<Map<String, CallerEntryEntity>> = callerDirectoryStore.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -311,6 +319,8 @@ class RecentsViewModel @Inject constructor(
     val messages = _messages.asSharedFlow()
     private val _handoff = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val handoff = _handoff.asSharedFlow()
+    private val _askSim = MutableSharedFlow<Pair<String, List<SimLine>>>(extraBufferCapacity = 1)
+    val askSim = _askSim.asSharedFlow()
 
     fun setFilter(value: CallFilter) {
         if (filter.value != value) clearSelection()
@@ -354,15 +364,33 @@ class RecentsViewModel @Inject constructor(
 
     fun call(number: String) {
         viewModelScope.launch {
-            when (val result = telecom.placeCall(number, null)) {
-                PlaceCallResult.Placed -> Unit
-                is PlaceCallResult.NeedsRole -> {
-                    _messages.emit(UserMessage.CALL_NEEDS_ROLE)
-                    _handoff.emit(result.number)
-                }
-                PlaceCallResult.PermissionRequired -> _messages.emit(UserMessage.CALL_PERMISSION)
-                else -> _messages.emit(UserMessage.CALL_FAILED)
+            if (PhoneNumbers.isEmergency(number) || PhoneNumbers.isMmiCode(number)) {
+                report(telecom.placeCall(number, null))
+                return@launch
             }
+            val active = telecom.simLines().filter { it.active }
+            val global = prefs.preferences.first().preferredSubscriptionId
+            when (val plan = planSim(active, global, null)) {
+                is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
+                SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+                else -> _askSim.emit(number to active)
+            }
+        }
+    }
+
+    fun placeWithSim(number: String, subscriptionId: Int) {
+        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+    }
+
+    private suspend fun report(result: PlaceCallResult) {
+        when (result) {
+            PlaceCallResult.Placed -> Unit
+            is PlaceCallResult.NeedsRole -> {
+                _messages.emit(UserMessage.CALL_NEEDS_ROLE)
+                _handoff.emit(result.number)
+            }
+            PlaceCallResult.PermissionRequired -> _messages.emit(UserMessage.CALL_PERMISSION)
+            else -> _messages.emit(UserMessage.CALL_FAILED)
         }
     }
 
@@ -410,6 +438,7 @@ class FavoritesViewModel @Inject constructor(
     private val order: FavoriteOrderStore,
     private val speed: SpeedDialStore,
     private val telecom: TelecomGateway,
+    private val prefs: PreferencesRepository,
 ) : ViewModel() {
     val contacts = directory.observeSummaries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Resource.Loading)
@@ -419,6 +448,8 @@ class FavoritesViewModel @Inject constructor(
     val messages = _messages.asSharedFlow()
     private val _handoff = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val handoff = _handoff.asSharedFlow()
+    private val _askSim = MutableSharedFlow<Pair<String, List<SimLine>>>(extraBufferCapacity = 1)
+    val askSim = _askSim.asSharedFlow()
 
     fun ordered(): List<ContactSummary> {
         val ready = contacts.value as? Resource.Ready ?: return emptyList()
@@ -438,7 +469,25 @@ class FavoritesViewModel @Inject constructor(
     fun clear(slot: Int) = viewModelScope.launch { speed.clear(slot) }
 
     fun call(number: String) = viewModelScope.launch {
-        when (val result = telecom.placeCall(number, null)) {
+        if (PhoneNumbers.isEmergency(number) || PhoneNumbers.isMmiCode(number)) {
+            report(telecom.placeCall(number, null))
+            return@launch
+        }
+        val active = telecom.simLines().filter { it.active }
+        val global = prefs.preferences.first().preferredSubscriptionId
+        when (val plan = planSim(active, global, null)) {
+            is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
+            SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+            else -> _askSim.emit(number to active)
+        }
+    }
+
+    fun placeWithSim(number: String, subscriptionId: Int) {
+        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+    }
+
+    private suspend fun report(result: PlaceCallResult) {
+        when (result) {
             PlaceCallResult.Placed -> Unit
             is PlaceCallResult.NeedsRole -> {
                 _messages.emit(UserMessage.CALL_NEEDS_ROLE)
@@ -453,6 +502,7 @@ class FavoritesViewModel @Inject constructor(
 class ContactListViewModel @Inject constructor(
     private val directory: ContactDirectory,
     private val index: PhoneIndexSource,
+    private val log: CallLogSource,
     private val prefs: PreferencesRepository,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
@@ -461,6 +511,7 @@ class ContactListViewModel @Inject constructor(
     val preferences = prefs.preferences.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences())
     val raw = directory.observeSummaries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Resource.Loading)
     val phones = index.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val calls = log.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Resource.Loading)
     private val accountFilter = MutableStateFlow<AccountKind?>(null)
     val queryState: StateFlow<String> = query
     val filterState: StateFlow<ContactFilter> = filter
@@ -601,6 +652,7 @@ class ContactDetailViewModel @Inject constructor(
     private val telecom: TelecomGateway,
     private val sims: ContactSimStore,
     private val blocks: BlockDirectory,
+    private val prefs: PreferencesRepository,
 ) : ViewModel() {
     private val contactId: Long = saved.get<String>("id")?.toLongOrNull() ?: -1L
     private val _details = MutableStateFlow<ContactDetails?>(null)
@@ -613,6 +665,8 @@ class ContactDetailViewModel @Inject constructor(
     val messages = _messages.asSharedFlow()
     private val _handoff = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val handoff = _handoff.asSharedFlow()
+    private val _askSim = MutableSharedFlow<Pair<String, List<SimLine>>>(extraBufferCapacity = 1)
+    val askSim = _askSim.asSharedFlow()
 
     init {
         viewModelScope.launch {
@@ -640,11 +694,26 @@ class ContactDetailViewModel @Inject constructor(
         _messages.emit(UserMessage.BLOCKED)
     }
     fun call(number: String) = viewModelScope.launch {
+        if (PhoneNumbers.isEmergency(number) || PhoneNumbers.isMmiCode(number)) {
+            report(telecom.placeCall(number, null))
+            return@launch
+        }
         val preferred = _preferred.value
         val active = telecom.simLines().filter { it.active }
-        val plan = planSim(active, null, preferred)
-        val sub = (plan as? SimChoicePlan.Use)?.subscriptionId
-        when (val result = telecom.placeCall(number, sub)) {
+        val global = prefs.preferences.first().preferredSubscriptionId
+        when (val plan = planSim(active, global, preferred)) {
+            is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
+            SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+            else -> _askSim.emit(number to active)
+        }
+    }
+
+    fun placeWithSim(number: String, subscriptionId: Int) {
+        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+    }
+
+    private suspend fun report(result: PlaceCallResult) {
+        when (result) {
             PlaceCallResult.Placed -> Unit
             is PlaceCallResult.NeedsRole -> {
                 _messages.emit(UserMessage.CALL_NEEDS_ROLE)
@@ -742,6 +811,7 @@ class InCallViewModel @Inject constructor(
 
     fun answer() = session.answer()
     fun reject() = session.reject()
+    fun answerEndingCurrent() = session.answerEndingCurrent()
     fun disconnect() = session.disconnect()
     fun hold() = session.toggleHold()
     fun mute(value: Boolean) = session.setMuted(value)

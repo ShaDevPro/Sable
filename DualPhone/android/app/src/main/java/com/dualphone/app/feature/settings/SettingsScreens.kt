@@ -843,6 +843,14 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
                     )
                     HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     PremiumSettingItem(
+                        title = stringResource(R.string.svc_title),
+                        subtitle = stringResource(R.string.svc_wait_desc),
+                        icon = Icons.Filled.SimCard,
+                        iconTint = Color(0xFF00897B),
+                        onClick = { nav.navigate("carrier_services") },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
                         title = stringResource(R.string.settings_ringtone),
                         subtitle = stringResource(R.string.system_managed),
                         icon = Icons.Filled.VolumeUp,

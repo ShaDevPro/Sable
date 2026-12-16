@@ -11,6 +11,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
@@ -55,7 +57,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Sms
@@ -118,6 +119,7 @@ import com.dualphone.app.core.designsystem.Avatar
 import com.dualphone.app.core.designsystem.DualButton
 import com.dualphone.app.core.designsystem.DualPhoneTheme
 import com.dualphone.app.core.designsystem.EmptyState
+import com.dualphone.app.core.designsystem.SphereAvatar
 import com.dualphone.app.core.designsystem.loadContactBitmap
 import com.dualphone.app.core.permissions.AppPermissions
 import com.dualphone.app.core.permissions.granted
@@ -194,7 +196,10 @@ fun InCallScreen(
         return
     }
     ProximityScreenBlanker(
-        enabled = snap.calls.any { isProximityEligibleCall(it.state, it.video) },
+        enabled = snap.calls.any { isProximityEligibleCall(it.state, it.video) } &&
+            // Même politique que le wake lock du hub : extinction à l'oreille uniquement,
+            // pas sur haut-parleur/Bluetooth où approcher la main éteindrait l'écran à tort.
+            snap.route == AudioRouteKind.EARPIECE,
     )
     val others = snap.calls.filter { it.id != call.id && it.state != LiveCallState.DISCONNECTED }
     var keypadVisible by rememberSaveable { mutableStateOf(false) }
@@ -359,7 +364,11 @@ fun InCallScreen(
         }
         if (!hasPhotoBackdrop) {
             Spacer(Modifier.height(20.dp))
-            Avatar(call.displayName ?: call.number, call.photoUri, 100.dp)
+            if (call.photoUri.isNullOrBlank()) {
+                SphereAvatar(name = call.displayName ?: call.number, size = 132.dp)
+            } else {
+                Avatar(call.displayName ?: call.number, call.photoUri, 132.dp)
+            }
             Spacer(Modifier.height(12.dp))
         } else {
             Spacer(Modifier.height(14.dp))
@@ -389,13 +398,9 @@ fun InCallScreen(
             Spacer(Modifier.height(6.dp))
             CallerBadgePill(call.callerBadge)
         }
-        call.simLabel?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
+        if (call.simLabel != null || call.simIndex != null || call.simNumber != null) {
+            Spacer(Modifier.height(10.dp))
+            SimBadgePill(index = call.simIndex, label = call.simLabel, number = call.simNumber)
         }
         val anchor = call.connectTimeMillis
         if (call.state == LiveCallState.ACTIVE && anchor != null) {
@@ -455,34 +460,65 @@ fun InCallScreen(
         }
         val activeOrHeld = others.firstOrNull { it.state == LiveCallState.ACTIVE || it.state == LiveCallState.HOLDING }
         if (call.isWaiting && activeOrHeld != null) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        Icons.Filled.PauseCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column {
-                        Text(
-                            stringResource(R.string.call_active),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (activeOrHeld.photoUri.isNullOrBlank()) {
+                        SphereAvatar(name = activeOrHeld.displayName ?: activeOrHeld.number, size = 42.dp)
+                    } else {
+                        Avatar(activeOrHeld.displayName ?: activeOrHeld.number, activeOrHeld.photoUri, 42.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(if (activeOrHeld.state == LiveCallState.HOLDING) R.string.call_holding else R.string.call_active),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            val currentAnchor = activeOrHeld.connectTimeMillis
+                            if (activeOrHeld.state == LiveCallState.ACTIVE && currentAnchor != null) {
+                                val seconds = ((now - currentAnchor) / 1000).coerceAtLeast(0)
+                                val (ch, cm, cs) = formatDurationParts(seconds)
+                                Text(
+                                    if (ch > 0) "%d:%02d:%02d".format(ch, cm, cs) else "%d:%02d".format(cm, cs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         Text(
                             activeOrHeld.displayName ?: activeOrHeld.number,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (activeOrHeld.state == LiveCallState.ACTIVE) {
+                            Text(
+                                stringResource(R.string.call_will_hold),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    // SIM sollicitée par l'appel en cours.
+                    if (activeOrHeld.simIndex != null || activeOrHeld.simLabel != null || activeOrHeld.simNumber != null) {
+                        Spacer(Modifier.width(8.dp))
+                        SimBadgePill(
+                            index = activeOrHeld.simIndex,
+                            label = activeOrHeld.simLabel,
+                            number = activeOrHeld.simNumber,
                         )
                     }
                 }
@@ -574,6 +610,39 @@ fun InCallScreen(
                     filled = true,
                     modifier = Modifier.weight(1f),
                 ) { vm.answer() }
+            }
+            if (activeOrHeld != null) {
+                // Second appel : variante "je décroche et je termine l'appel en cours".
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .clickable { vm.answerEndingCurrent() },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.CallEnd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.call_answer_end_current),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -971,8 +1040,13 @@ private fun ProximityScreenBlanker(enabled: Boolean) {
         }
     }
 
+    var applied by remember { mutableStateOf<Boolean?>(null) }
     SideEffect {
-        setProximityWindowState(activity.window, enabled && near)
+        val target = enabled && near
+        if (applied != target) {
+            setProximityWindowState(activity.window, target)
+            applied = target
+        }
     }
 }
 
@@ -982,6 +1056,32 @@ private fun setProximityWindowState(window: Window, near: Boolean) {
     window.attributes = attributes
     if (near) window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
     else window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    updateProximityBlackout(window.decorView, near)
+}
+
+private const val PROXIMITY_BLACKOUT_TAG = "dualphone_proximity_blackout"
+
+/** Voile noir plein écran posé sur le DecorView : rend l'extinction effective même quand
+ *  l'OEM bride la luminosité minimale (AMOLED = pixels éteints, LCD = contenu entièrement noir).
+ *  Vue Android indépendante de la recomposition, retirée dès le retour à l'état « loin ». */
+private fun updateProximityBlackout(decor: View, near: Boolean) {
+    val root = decor as? ViewGroup ?: return
+    val existing = root.findViewWithTag<View>(PROXIMITY_BLACKOUT_TAG)
+    if (near && existing == null) {
+        val overlay = View(root.context)
+        overlay.tag = PROXIMITY_BLACKOUT_TAG
+        overlay.setBackgroundColor(android.graphics.Color.BLACK)
+        overlay.isClickable = true
+        root.addView(
+            overlay,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    } else if (!near && existing != null) {
+        root.removeView(existing)
+    }
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

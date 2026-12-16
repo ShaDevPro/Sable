@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,17 +16,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -33,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +61,7 @@ import com.dualphone.app.feature.phone.CopyrightFooter
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun PrivacyScreen(onBack: () -> Unit) {
@@ -122,9 +134,145 @@ fun AboutScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    ManualUpdateCheckButton(appId = "dualphone")
                 }
             }
         }
+    }
+}
+
+private enum class ManualUpdateOutcome { AVAILABLE, CURRENT, FAILED }
+
+private data class ManualUpdateResult(
+    val outcome: ManualUpdateOutcome,
+    val versionName: String? = null,
+)
+
+@Composable
+private fun ManualUpdateCheckButton(appId: String) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<ManualUpdateResult?>(null) }
+
+    Button(
+        onClick = {
+            checking = true
+            scope.launch {
+                try {
+                    val latest = fetchLatestAppRelease(appId, BuildConfig.VERSION_NAME)
+                    result = if (latest.updateAvailable) {
+                        ManualUpdateResult(ManualUpdateOutcome.AVAILABLE, latest.versionName)
+                    } else {
+                        ManualUpdateResult(ManualUpdateOutcome.CURRENT, BuildConfig.VERSION_NAME)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("AppUpdate", "Could not manually check for an update", error)
+                    result = ManualUpdateResult(ManualUpdateOutcome.FAILED)
+                } finally {
+                    checking = false
+                }
+            }
+        },
+        enabled = !checking,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (checking) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+            }
+            Text(
+                stringResource(if (checking) R.string.update_checking else R.string.update_check_action),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+
+    result?.let { checkResult ->
+        val resultColor = when (checkResult.outcome) {
+            ManualUpdateOutcome.AVAILABLE -> MaterialTheme.colorScheme.primary
+            ManualUpdateOutcome.CURRENT -> MaterialTheme.colorScheme.tertiary
+            ManualUpdateOutcome.FAILED -> MaterialTheme.colorScheme.error
+        }
+        val resultIcon = when (checkResult.outcome) {
+            ManualUpdateOutcome.AVAILABLE -> Icons.Filled.Refresh
+            ManualUpdateOutcome.CURRENT -> Icons.Filled.CheckCircle
+            ManualUpdateOutcome.FAILED -> Icons.Filled.ErrorOutline
+        }
+        AlertDialog(
+            onDismissRequest = { result = null },
+            icon = {
+                Surface(
+                    shape = CircleShape,
+                    color = resultColor.copy(alpha = 0.12f),
+                ) {
+                    Icon(
+                        resultIcon,
+                        contentDescription = null,
+                        modifier = Modifier.padding(12.dp).size(28.dp),
+                        tint = resultColor,
+                    )
+                }
+            },
+            title = {
+                Text(
+                    stringResource(
+                        when (checkResult.outcome) {
+                            ManualUpdateOutcome.AVAILABLE -> R.string.update_available_title
+                            ManualUpdateOutcome.CURRENT -> R.string.update_check_current_title
+                            ManualUpdateOutcome.FAILED -> R.string.update_check_failed_title
+                        },
+                    ),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        when (checkResult.outcome) {
+                            ManualUpdateOutcome.AVAILABLE ->
+                                stringResource(R.string.update_available_message, stringResource(R.string.app_name))
+                            ManualUpdateOutcome.CURRENT ->
+                                stringResource(R.string.update_check_current_message)
+                            ManualUpdateOutcome.FAILED ->
+                                stringResource(R.string.update_check_failed_message)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    checkResult.versionName?.let { versionName ->
+                        Surface(
+                            shape = RoundedCornerShape(50.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                stringResource(R.string.update_version_label, versionName),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { result = null }) {
+                    Text(stringResource(R.string.update_check_close))
+                }
+            },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
     }
 }
 

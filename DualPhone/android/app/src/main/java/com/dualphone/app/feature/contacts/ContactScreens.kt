@@ -1,10 +1,13 @@
 package com.dualphone.app.feature.contacts
 
-import android.content.Intent
 import android.content.ActivityNotFoundException
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,6 +61,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SimCard
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -92,6 +96,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -107,13 +113,22 @@ import com.dualphone.app.core.common.ContactGroup
 import com.dualphone.app.core.common.ContactFilter
 import com.dualphone.app.core.common.EmailField
 import com.dualphone.app.core.common.GroupMutationResult
+import com.dualphone.app.core.common.LinkedActionKind
+import com.dualphone.app.core.common.LinkedAppAction
+import com.dualphone.app.core.common.LinkedAppKind
 import com.dualphone.app.core.common.PhoneField
 import com.dualphone.app.core.common.PhoneNumbers
 import com.dualphone.app.core.common.PostalValue
 import com.dualphone.app.core.common.Resource
 import com.dualphone.app.core.common.VCard
+import com.dualphone.app.core.common.findLastUsedPhoneKey
 import com.dualphone.app.core.common.indexLetters
 import com.dualphone.app.core.common.ltrSafe
+import com.dualphone.app.core.common.orderPhonesWithLastUsed
+import com.dualphone.app.core.common.selectLastUsedContactNumber
+import com.dualphone.app.core.common.whatsappDigitsForFallback
+import com.dualphone.app.core.common.whatsappChatDigits
+import java.util.Locale
 import com.dualphone.app.core.designsystem.Avatar
 import com.dualphone.app.core.designsystem.ChipRow
 import com.dualphone.app.core.designsystem.ConfirmDialog
@@ -127,6 +142,7 @@ import com.dualphone.app.feature.phone.ContactEditViewModel
 import com.dualphone.app.feature.phone.GroupsViewModel
 import com.dualphone.app.feature.phone.ContactListViewModel
 import com.dualphone.app.feature.phone.ImportViewModel
+import com.dualphone.app.feature.phone.SimPickerHost
 import com.dualphone.app.feature.phone.CallKindIcon
 import com.dualphone.app.feature.phone.CopyrightFooter
 import com.dualphone.app.feature.phone.callKindColor
@@ -306,6 +322,23 @@ fun ContactListBody(
                     }
                 } else {
                     val prefs = vm.preferences.collectAsStateWithLifecycle().value
+                    val contactPhones by vm.phones.collectAsStateWithLifecycle()
+                    val callLogState by vm.calls.collectAsStateWithLifecycle()
+                    val latestCallByKey = remember(callLogState) {
+                        val entries = (callLogState as? Resource.Ready)?.data.orEmpty()
+                        buildMap<String, Long> {
+                            for (entry in entries) {
+                                val key = PhoneNumbers.comparisonKey(entry.number)
+                                if (key.isNotEmpty()) {
+                                    val prev = this[key]
+                                    if (prev == null || entry.dateMillis > prev) put(key, entry.dateMillis)
+                                }
+                            }
+                        }
+                    }
+                    val numbersByContactId = remember(contactPhones) {
+                        contactPhones.groupBy({ it.contactId }, { it.number })
+                    }
                     val letters = indexLetters(visible, prefs.sortByFamily, prefs.nameOrder)
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(
@@ -351,7 +384,12 @@ fun ContactListBody(
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(contact.displayName.ifBlank { stringResource(R.string.contacts_no_name) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            val line = listOfNotNull(contact.primaryPhone?.let { ltrSafe(it) }, contact.organization.takeIf { it.isNotBlank() }).joinToString(" · ")
+                                            val displayedPhone = selectLastUsedContactNumber(
+                                                numbersByContactId[contact.id].orEmpty(),
+                                                latestCallByKey,
+                                                contact.primaryPhone,
+                                            )
+                                            val line = listOfNotNull(displayedPhone?.let { ltrSafe(it) }, contact.organization.takeIf { it.isNotBlank() }).joinToString(" · ")
                                             if (line.isNotBlank()) Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, style = MaterialTheme.typography.bodySmall, overflow = TextOverflow.Ellipsis)
                                         }
                                         if (selection.isNotEmpty()) {
@@ -800,6 +838,7 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
     val scope = rememberCoroutineScope()
     LaunchedEffect(vm) { vm.messages.collect { context.toast(messageTextStatic(context, it)) } }
     LaunchedEffect(vm) { vm.handoff.collect { context.handoffCall(it) } }
+    SimPickerHost(askSim = vm.askSim, onPick = vm::placeWithSim)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -826,6 +865,13 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
         if (contact == null) {
             EmptyState(stringResource(R.string.contacts_empty), stringResource(R.string.contacts_permission), Modifier.padding(padding))
             return@Scaffold
+        }
+        val callEntries = (calls as? Resource.Ready)?.data.orEmpty()
+        val lastUsedKey = remember(contact.phones, callEntries) {
+            findLastUsedPhoneKey(contact.phones, callEntries)
+        }
+        val orderedPhones = remember(contact.phones, lastUsedKey) {
+            orderPhonesWithLastUsed(contact.phones, lastUsedKey)
         }
         LazyColumn(
             modifier = Modifier
@@ -895,7 +941,7 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            contact.phones.firstOrNull()?.let { phone ->
+                            orderedPhones.firstOrNull()?.let { phone ->
                                 ContactQuickAction(Icons.Filled.Call, stringResource(R.string.action_call)) {
                                     vm.call(phone.value)
                                 }
@@ -937,7 +983,8 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
                     }
                 }
             }
-            itemsIndexed(contact.phones, key = { index, phone -> "phone:$index:${phone.value}:${phone.type}" }) { _, phone ->
+            itemsIndexed(orderedPhones, key = { index, phone -> "phone:$index:${phone.value}:${phone.type}" }) { _, phone ->
+                val isLastUsed = lastUsedKey != null && PhoneNumbers.comparisonKey(phone.value) == lastUsedKey
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -951,6 +998,19 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (isLastUsed) {
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.contact_last_used),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                             if (phone.primary) {
                                 Surface(
                                     shape = RoundedCornerShape(99.dp),
@@ -993,27 +1053,41 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
                                 }
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ) {
-                            Text(
-                                "WhatsApp",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .clickable {
-                                        val digits = PhoneNumbers.digits(phone.value)
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
-                                            .setPackage("com.whatsapp")
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        runCatching { context.startActivity(intent) }.onFailure { context.toast(context.getString(R.string.whatsapp_missing)) }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                            )
+                        val hasSyncedWhatsApp = contact.linkedApps.any {
+                            it.app == LinkedAppKind.WHATSAPP || it.app == LinkedAppKind.WHATSAPP_BUSINESS
+                        }
+                        val whatsAppInstalled = remember(context) { isAnyPackageInstalled(context, LinkedAppKind.WHATSAPP.packageNames) }
+                        if (!hasSyncedWhatsApp && whatsAppInstalled) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(99.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            ) {
+                                Text(
+                                    "WhatsApp",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .clickable {
+                                            val digits = whatsappDigitsForFallback(phone.value, Locale.getDefault().country)
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
+                                                .setPackage("com.whatsapp")
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            runCatching { context.startActivity(intent) }.onFailure { context.toast(context.getString(R.string.whatsapp_missing)) }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                )
+                            }
                         }
                     }
+                }
+            }
+            if (contact.linkedApps.isNotEmpty()) {
+                item {
+                    LinkedAppsCard(
+                        actions = contact.linkedApps,
+                        onLaunch = { action -> launchLinkedAppAction(context, action) },
+                    )
                 }
             }
             val hasExtra = contact.emails.isNotEmpty() || contact.notes.isNotBlank() || contact.birthday.isNotBlank() ||
@@ -1535,3 +1609,152 @@ private fun shareVcf(context: android.content.Context, vcf: String) {
     }
     context.startActivity(Intent.createChooser(intent, null))
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinkedAppsCard(
+    actions: List<LinkedAppAction>,
+    onLaunch: (LinkedAppAction) -> Unit,
+) {
+    val grouped = remember(actions) { actions.groupBy { it.app } }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                stringResource(R.string.contact_linked_apps),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            grouped.forEach { (app, appActions) ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val phoneNumbers =
+                        if (app == LinkedAppKind.WHATSAPP || app == LinkedAppKind.WHATSAPP_BUSINESS) {
+                            appActions
+                                .mapNotNull { whatsappChatDigits(it.phoneNumber, Locale.getDefault().country) }
+                                .distinct()
+                        } else {
+                            emptyList()
+                        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            app.displayName,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (phoneNumbers.isNotEmpty()) {
+                            val numberText = phoneNumbers.joinToString(" · ") { ltrSafe("+$it") }
+                            val numberDescription = stringResource(
+                                R.string.linked_phone_number,
+                                numberText,
+                            )
+                            Text(
+                                numberText,
+                                modifier = Modifier.semantics {
+                                    contentDescription = numberDescription
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        appActions.forEach { item ->
+                            val (icon, label) = when (item.action) {
+                                LinkedActionKind.MESSAGE -> Icons.AutoMirrored.Filled.Message to stringResource(R.string.linked_action_message)
+                                LinkedActionKind.VOICE_CALL -> Icons.Filled.Call to stringResource(R.string.linked_action_call)
+                                LinkedActionKind.VIDEO_CALL -> Icons.Filled.Videocam to stringResource(R.string.linked_action_video)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(99.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier.clickable { onLaunch(item) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun launchLinkedAppAction(context: Context, action: LinkedAppAction) {
+    val isWhatsApp = action.app == LinkedAppKind.WHATSAPP || action.app == LinkedAppKind.WHATSAPP_BUSINESS
+    if (isWhatsApp && action.action == LinkedActionKind.MESSAGE) {
+        val digits = whatsappChatDigits(action.phoneNumber, Locale.getDefault().country)
+        if (digits == null) {
+            context.toast(context.getString(R.string.linked_app_unavailable))
+            return
+        }
+        val chatIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
+            .setPackage(action.targetPackage)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(chatIntent) }
+            .onFailure { context.toast(context.getString(R.string.linked_app_unavailable)) }
+        return
+    }
+
+    val dataUri = ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, action.dataId)
+    val targeted = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(dataUri, action.mimeType)
+        .setPackage(action.targetPackage)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(targeted) }
+        .onFailure {
+            if (isWhatsApp) {
+                context.toast(context.getString(R.string.linked_app_unavailable))
+            } else {
+                val generic = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(dataUri, action.mimeType)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(generic) }
+                    .onFailure { context.toast(context.getString(R.string.linked_app_unavailable)) }
+            }
+        }
+}
+
+private fun isAnyPackageInstalled(context: Context, packages: List<String>): Boolean =
+    packages.any { pkg ->
+        runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(pkg, 0)
+            true
+        }.getOrDefault(false)
+    }

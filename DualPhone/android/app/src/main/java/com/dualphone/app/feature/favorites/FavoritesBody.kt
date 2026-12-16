@@ -63,6 +63,7 @@ import com.dualphone.app.core.designsystem.Avatar
 import com.dualphone.app.core.designsystem.EmptyState
 import com.dualphone.app.core.designsystem.SectionLabel
 import com.dualphone.app.feature.phone.FavoritesViewModel
+import com.dualphone.app.feature.phone.SimPickerHost
 import com.dualphone.app.feature.phone.handoffCall
 import com.dualphone.app.feature.phone.messageTextStatic
 import com.dualphone.app.feature.phone.toast
@@ -77,6 +78,7 @@ fun FavoritesBody(onContact: (Long) -> Unit, vm: FavoritesViewModel = hiltViewMo
         vm.messages.collect { context.toast(messageTextStatic(context, it)) }
     }
     LaunchedEffect(vm) { vm.handoff.collect { context.handoffCall(it) } }
+    SimPickerHost(askSim = vm.askSim, onPick = vm::placeWithSim)
     val ordered = vm.ordered()
     LazyColumn(
         modifier = Modifier

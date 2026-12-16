@@ -33,7 +33,6 @@
     <string name="action_skip">لاحقًا</string>
     <string name="action_grant">سماح</string>
     <string name="action_open_settings">فتح الإعدادات</string>
-    <string name="action_delete_all">حذف الكل</string>
     <string name="action_done">تم</string>
     <string name="cd_delete_digit">حذف رقم</string>
     <string name="cd_avatar">صورة جهة الاتصال</string>
@@ -71,6 +70,8 @@
     <string name="call_outgoing">مكالمة صادرة</string>
     <string name="call_active">قيد المكالمة</string>
     <string name="call_holding">قيد الانتظار</string>
+    <string name="call_will_hold">سيوضع قيد الانتظار عند الرد</string>
+    <string name="call_answer_end_current">الرد وإنهاء المكالمة الحالية</string>
     <string name="call_ended">انتهت المكالمة</string>
     <string name="call_connecting">جارٍ الاتصال</string>
     <string name="call_dialing">جارٍ الطلب</string>
@@ -105,7 +106,6 @@
     <string name="recents_missed">فائتة</string>
     <string name="recents_rejected">مرفوضة</string>
     <string name="recents_delete_body">حذف المكالمات المحددة من سجل الجهاز؟</string>
-    <string name="recents_delete_all_body">حذف سجل المكالمات بالكامل على هذا الجهاز؟</string>
     <string name="kind_incoming">واردة</string>
     <string name="kind_outgoing">صادرة</string>
     <string name="kind_missed">فائتة</string>
@@ -577,6 +577,13 @@
     <string name="update_available_title">يتوفر تحديث</string>
     <string name="update_available_message">يمكن تنزيل إصدار جديد من %1$s.</string>
     <string name="update_version_label">الإصدار %1$s</string>
+    <string name="update_check_action">التحقق من وجود تحديثات</string>
+    <string name="update_checking">جارٍ التحقق من التحديثات…</string>
+    <string name="update_check_current_title">التطبيق محدّث</string>
+    <string name="update_check_current_message">أنت تستخدم أحدث إصدار متاح.</string>
+    <string name="update_check_failed_title">تعذّر التحقق من التحديثات</string>
+    <string name="update_check_failed_message">تعذّر الوصول إلى خدمة التحديث. تحقق من اتصالك وحاول مجددًا.</string>
+    <string name="update_check_close">إغلاق</string>
     <string name="update_install_confirmation">سيتم التحقق من ملف APK قبل فتح مُثبّت أندرويد. سيطلب منك أندرويد تأكيد التثبيت.</string>
     <string name="update_action">تنزيل التحديث</string>
     <string name="update_later">لاحقًا</string>
@@ -587,4 +594,64 @@
     <string name="update_checksum_failed">فشل الملف الذي تم تنزيله في فحص الأمان ولن يتم تثبيته.</string>
     <string name="update_install_failed">تعذر على أندرويد فتح المُثبّت. أعد المحاولة لاحقًا.</string>
     <string name="update_unknown_sources_required">اسمح لهذا التطبيق بتثبيت التطبيقات من إعدادات أندرويد، ثم عد للمتابعة.</string>
+    <string name="contact_linked_apps">التطبيقات المرتبطة</string>
+    <string name="linked_action_message">رسالة</string>
+    <string name="linked_action_call">مكالمة</string>
+    <string name="linked_action_video">فيديو</string>
+    <string name="linked_app_unavailable">التطبيق غير متاح على هذا الجهاز</string>
+    <string name="contact_last_used">آخر رقم مستخدم</string>
+    <string name="linked_phone_number">الرقم المرتبط: %1$s</string>
+
+    <!-- Carrier services (per-SIM operator services, Google Phone parity) -->
+    <string name="svc_title">خدمات المشغّل</string>
+    <string name="svc_subtitle">شريحة %1$d · %2$s</string>
+    <string name="svc_desc_pick">اختر الشريحة التي تريد إدارة خدمات المشغّل الخاصة بها.</string>
+    <string name="svc_none">لا توجد شريحة نشطة</string>
+    <string name="svc_querying">جارٍ الاستعلام من الشبكة…</string>
+    <string name="svc_updating">جارٍ إرسال الرمز إلى الشبكة…</string>
+    <string name="svc_error">تعذّر إرسال الرمز. تحقّق من الشبكة أو الأذونات.</string>
+    <string name="svc_network_default">الإعداد الافتراضي للشبكة</string>
+    <string name="svc_wait_title">انتظار المكالمات</string>
+    <string name="svc_wait_desc">التعرّف على المكالمات الواردة أثناء وجودك في مكالمة.</string>
+    <string name="svc_wait_enabled">مفعّل</string>
+    <string name="svc_wait_disabled">معطّل</string>
+    <string name="svc_fwd_title">تحويل المكالمات</string>
+    <string name="svc_fwd_desc">ستحوّل الشركة المشغّلة المكالمات إلى هذا الرقم.</string>
+    <string name="svc_fwd_always">تحويل دائمًا</string>
+    <string name="svc_fwd_busy">عند الانشغال</string>
+    <string name="svc_fwd_unanswered">عند عدم الرد</string>
+    <string name="svc_fwd_unreachable">عند عدم التوفر</string>
+    <string name="svc_fwd_reset">إعادة تعيين جميع القواعد</string>
+    <string name="svc_fwd_active_to">محوّلة إلى %1$s</string>
+    <string name="svc_fwd_off">معطّل</string>
+    <string name="svc_fwd_number_hint">رقم الهاتف</string>
+    <string name="svc_fwd_enable">تفعيل</string>
+    <string name="svc_fwd_disable">تعطيل</string>
+    <string name="svc_fwd_reset_done">تمت إعادة تعيين جميع قواعد التحويل</string>
+    <string name="svc_cid_title">عرض رقم المتصل</string>
+    <string name="svc_cid_desc">اختر ما إذا كان رقمك يظهر للأشخاص الذين تتصل بهم.</string>
+    <string name="svc_cid_show">إظهار الرقم</string>
+    <string name="svc_cid_hide">إخفاء الرقم</string>
+    <string name="svc_vm_title">البريد الصوتي</string>
+    <string name="svc_vm_number">رقم البريد الصوتي</string>
+    <string name="svc_vm_number_desc">تديره الشركة المشغّلة وإعدادات الهاتف.</string>
+    <string name="svc_vm_edit">تعديل في إعدادات الهاتف</string>
+    <string name="svc_vm_missing">غير متوفر</string>
+    <string name="svc_pin_title">قفل شريحة SIM</string>
+    <string name="svc_pin_desc">طلب رمز PIN الخاص بالشريحة عند كل تشغيل للهاتف.</string>
+    <string name="svc_pin_manage">إدارة قفل شريحة SIM</string>
+    <string name="svc_pin_hint">تدار من إعدادات الأمان في النظام</string>
+
+    <!-- Credit badge (header) -->
+    <string name="credit_badge">الرصيد</string>
+    <string name="credit_setup_title">رموز الاستعلام عن الرصيد</string>
+    <string name="credit_setup_desc">أدخل رمز USSD للاستعلام عن الرصيد لكل مشغّل. تُعبأ مرة واحدة فقط.</string>
+    <string name="credit_code_hint">رمز USSD</string>
+    <string name="credit_save">حفظ</string>
+    <string name="credit_pick_title">الاستعلام عن رصيد</string>
+    <string name="credit_response_label">رد المشغّل</string>
+    <string name="credit_copy">نسخ</string>
+    <string name="credit_no_title">لا رد من الشبكة</string>
+    <string name="credit_sms_body">لم يتم استلام رد USSD. بعض المشغّلين (مثل موبيليس في الجزائر) يرسلون الرصيد عبر رسالة نصية — انتظر وصول رسالة. وإلا تحقق من الرمز المحفوظ.</string>
+    <string name="credit_sent_system">تم إرسال الرمز — سيظهر الرد على الشاشة</string>
 </resources>

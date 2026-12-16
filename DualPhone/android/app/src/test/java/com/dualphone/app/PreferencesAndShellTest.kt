@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -79,12 +80,12 @@ class PreferencesAndShellTest {
     @Test fun callVibrationPreferencesPersistThroughShell() = runTest {
         val repo = repo()
         val vm = ShellViewModel(repo, FakeNight(), FakeLocale(), android.content.ContextWrapper(null))
-        assertFalse(repo.preferences.first().vibrateOnAnswer)
-        assertFalse(repo.preferences.first().vibrateOnHangup)
-        vm.setVibrateOnAnswer(true)
-        assertEquals(true, awaitPreferences(repo) { it.vibrateOnAnswer }.vibrateOnAnswer)
-        vm.setVibrateOnHangup(true)
-        assertEquals(true, awaitPreferences(repo) { it.vibrateOnHangup }.vibrateOnHangup)
+        assertTrue(repo.preferences.first().vibrateOnAnswer)
+        assertTrue(repo.preferences.first().vibrateOnHangup)
+        vm.setVibrateOnAnswer(false)
+        assertEquals(false, awaitPreferences(repo) { !it.vibrateOnAnswer }.vibrateOnAnswer)
+        vm.setVibrateOnHangup(false)
+        assertEquals(false, awaitPreferences(repo) { !it.vibrateOnHangup }.vibrateOnHangup)
         advanceUntilIdle()
     }
 

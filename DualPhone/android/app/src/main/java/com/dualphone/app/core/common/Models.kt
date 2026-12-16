@@ -89,6 +89,25 @@ data class ContactSummary(
     val updatedAt: Long,
 )
 
+enum class LinkedAppKind(val displayName: String, val packageNames: List<String>) {
+    WHATSAPP("WhatsApp", listOf("com.whatsapp")),
+    WHATSAPP_BUSINESS("WhatsApp Business", listOf("com.whatsapp.w4b")),
+    VIBER("Viber", listOf("com.viber.voip")),
+    TELEGRAM("Telegram", listOf("org.telegram.messenger", "org.telegram.messenger.web")),
+    SIGNAL("Signal", listOf("org.thoughtcrime.securesms")),
+}
+
+enum class LinkedActionKind { MESSAGE, VOICE_CALL, VIDEO_CALL }
+
+data class LinkedAppAction(
+    val app: LinkedAppKind,
+    val action: LinkedActionKind,
+    val dataId: Long,
+    val mimeType: String,
+    val targetPackage: String,
+    val phoneNumber: String = "",
+)
+
 data class ContactDetails(
     val summary: ContactSummary,
     val rawContactId: Long?,
@@ -107,6 +126,7 @@ data class ContactDetails(
     val groupIds: List<Long>,
     val account: AccountRef?,
     val customRingtone: String? = null,
+    val linkedApps: List<LinkedAppAction> = emptyList(),
 )
 
 data class PhoneField(
@@ -262,8 +282,8 @@ data class UserPreferences(
     val onboardingDone: Boolean = false,
     val splashSeen: Boolean = false,
     val haptics: Boolean = true,
-    val vibrateOnAnswer: Boolean = false,
-    val vibrateOnHangup: Boolean = false,
+    val vibrateOnAnswer: Boolean = true,
+    val vibrateOnHangup: Boolean = true,
     val quickReplies: List<String> = emptyList(),
     val callerIdEnabled: Boolean = true,
     val callerIdOnline: Boolean = true,
@@ -303,6 +323,9 @@ data class LiveCall(
     val isRemoteWaiting: Boolean = false,
     val isForwarded: Boolean = false,
     val callerBadge: CallerBadge? = null,
+    /** Ligne SIM sollicitée : index lisible (1, 2…), nom opérateur et numéro de la ligne. */
+    val simIndex: Int? = null,
+    val simNumber: String? = null,
 )
 
 data class InCallSnapshot(

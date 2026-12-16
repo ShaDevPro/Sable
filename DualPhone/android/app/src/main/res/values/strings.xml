@@ -33,7 +33,6 @@
     <string name="action_skip">Later</string>
     <string name="action_grant">Allow</string>
     <string name="action_open_settings">Open settings</string>
-    <string name="action_delete_all">Delete all</string>
     <string name="action_done">Done</string>
     <string name="cd_delete_digit">Delete digit</string>
     <string name="cd_avatar">Contact photo</string>
@@ -71,6 +70,8 @@
     <string name="call_outgoing">Outgoing call</string>
     <string name="call_active">On call</string>
     <string name="call_holding">On hold</string>
+    <string name="call_will_hold">Will be put on hold if you answer</string>
+    <string name="call_answer_end_current">Answer &amp; end current call</string>
     <string name="call_ended">Call ended</string>
     <string name="call_connecting">Connecting</string>
     <string name="call_dialing">Dialing</string>
@@ -105,7 +106,6 @@
     <string name="recents_missed">Missed</string>
     <string name="recents_rejected">Rejected</string>
     <string name="recents_delete_body">Delete the selected calls from the device call log?</string>
-    <string name="recents_delete_all_body">Delete the entire call log on this device?</string>
     <string name="kind_incoming">Incoming</string>
     <string name="kind_outgoing">Outgoing</string>
     <string name="kind_missed">Missed</string>
@@ -573,6 +573,13 @@
     <string name="update_available_title">An update is ready</string>
     <string name="update_available_message">A new version of %1$s is available to download.</string>
     <string name="update_version_label">Version %1$s</string>
+    <string name="update_check_action">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_check_current_title">You’re up to date</string>
+    <string name="update_check_current_message">You’re using the latest available version.</string>
+    <string name="update_check_failed_title">Couldn’t check for updates</string>
+    <string name="update_check_failed_message">The update service could not be reached. Check your connection and try again.</string>
+    <string name="update_check_close">Close</string>
     <string name="update_install_confirmation">The APK will be verified before opening Android’s installer. Android will ask you to confirm installation.</string>
     <string name="update_action">Download update</string>
     <string name="update_later">Later</string>
@@ -583,4 +590,64 @@
     <string name="update_checksum_failed">The downloaded file failed its security check and will not be installed.</string>
     <string name="update_install_failed">Android could not open the installer. Try again later.</string>
     <string name="update_unknown_sources_required">Allow this app to install apps in Android settings, then return to continue.</string>
+    <string name="contact_linked_apps">Linked apps</string>
+    <string name="linked_action_message">Message</string>
+    <string name="linked_action_call">Call</string>
+    <string name="linked_action_video">Video</string>
+    <string name="linked_app_unavailable">App unavailable on this device</string>
+    <string name="contact_last_used">Last used</string>
+    <string name="linked_phone_number">Linked number: %1$s</string>
+
+    <!-- Carrier services (per-SIM operator services, Google Phone parity) -->
+    <string name="svc_title">Carrier services</string>
+    <string name="svc_subtitle">SIM %1$d · %2$s</string>
+    <string name="svc_desc_pick">Choose the SIM whose carrier services you want to manage.</string>
+    <string name="svc_none">No active SIM detected</string>
+    <string name="svc_querying">Querying network…</string>
+    <string name="svc_updating">Sending code to the network…</string>
+    <string name="svc_error">Could not send the code. Check your network or permissions.</string>
+    <string name="svc_network_default">Network default</string>
+    <string name="svc_wait_title">Call waiting</string>
+    <string name="svc_wait_desc">Be notified of incoming calls while you are already on a call.</string>
+    <string name="svc_wait_enabled">Enabled</string>
+    <string name="svc_wait_disabled">Disabled</string>
+    <string name="svc_fwd_title">Call forwarding</string>
+    <string name="svc_fwd_desc">Calls will be forwarded to this number by your carrier.</string>
+    <string name="svc_fwd_always">Always forward</string>
+    <string name="svc_fwd_busy">When busy</string>
+    <string name="svc_fwd_unanswered">When unanswered</string>
+    <string name="svc_fwd_unreachable">When unreachable</string>
+    <string name="svc_fwd_reset">Reset all rules</string>
+    <string name="svc_fwd_active_to">Forwarded to %1$s</string>
+    <string name="svc_fwd_off">Off</string>
+    <string name="svc_fwd_number_hint">Phone number</string>
+    <string name="svc_fwd_enable">Enable</string>
+    <string name="svc_fwd_disable">Turn off</string>
+    <string name="svc_fwd_reset_done">All forwarding rules reset</string>
+    <string name="svc_cid_title">Caller ID</string>
+    <string name="svc_cid_desc">Choose whether your number is shown to the people you call.</string>
+    <string name="svc_cid_show">Show number</string>
+    <string name="svc_cid_hide">Hide number</string>
+    <string name="svc_vm_title">Voicemail</string>
+    <string name="svc_vm_number">Voicemail number</string>
+    <string name="svc_vm_number_desc">Managed by your carrier and this phone\'s settings.</string>
+    <string name="svc_vm_edit">Edit in phone settings</string>
+    <string name="svc_vm_missing">Not available</string>
+    <string name="svc_pin_title">SIM lock</string>
+    <string name="svc_pin_desc">Require the SIM PIN each time the phone starts.</string>
+    <string name="svc_pin_manage">Manage SIM lock</string>
+    <string name="svc_pin_hint">Managed in system security settings</string>
+
+    <!-- Credit badge (header) -->
+    <string name="credit_badge">Credit</string>
+    <string name="credit_setup_title">Credit check codes</string>
+    <string name="credit_setup_desc">Enter the USSD credit check code for each operator. You only need to do this once.</string>
+    <string name="credit_code_hint">USSD code</string>
+    <string name="credit_save">Save</string>
+    <string name="credit_pick_title">Check credit for</string>
+    <string name="credit_response_label">Operator response</string>
+    <string name="credit_copy">Copy</string>
+    <string name="credit_no_title">No network response</string>
+    <string name="credit_sms_body">No USSD response was received. Some operators (e.g. Mobilis in Algeria) send the balance by SMS — wait for a message. Otherwise, double-check the code you saved.</string>
+    <string name="credit_sent_system">Code sent — the response will appear on screen</string>
 </resources>

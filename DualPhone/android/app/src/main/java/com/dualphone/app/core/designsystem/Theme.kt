@@ -11,12 +11,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.dualphone.app.R
 import com.dualphone.app.core.common.ThemeMode
 import com.dualphone.app.core.common.resolveDarkTheme
 
@@ -95,21 +99,41 @@ private val LightScheme = lightColorScheme(
     inverseOnSurface = Paper,
 )
 
-private val Type = Typography(
-    displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, fontSize = 48.sp, letterSpacing = (-0.8).sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 26.sp, letterSpacing = (-0.4).sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 22.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 16.sp),
-    bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 16.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 1.1.sp),
+private val PlusJakartaFamily = FontFamily(
+    Font(R.font.jakarta_regular, FontWeight.Normal),
+    Font(R.font.jakarta_medium, FontWeight.Medium),
+    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.jakarta_bold, FontWeight.Bold),
 )
+
+private val ReadexArabicFamily = FontFamily(
+    Font(R.font.readex_regular, FontWeight.Normal),
+    Font(R.font.readex_medium, FontWeight.Medium),
+    Font(R.font.readex_semibold, FontWeight.SemiBold),
+    Font(R.font.readex_bold, FontWeight.Bold),
+)
+
+private fun dualPhoneTypography(arabicLocale: Boolean): Typography {
+    val family = if (arabicLocale) ReadexArabicFamily else PlusJakartaFamily
+    return Typography(
+        displayLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 48.sp, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum"),
+        headlineMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, letterSpacing = (-0.4).sp),
+        titleLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
+        titleMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 16.sp, fontFeatureSettings = "tnum"),
+        bodyLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 16.sp),
+        bodyMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 14.sp, fontFeatureSettings = "tnum"),
+        bodySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 12.sp, fontFeatureSettings = "tnum"),
+        labelLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
+        labelMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFeatureSettings = "tnum"),
+        labelSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.6.sp, fontFeatureSettings = "tnum"),
+    )
+}
 
 @Composable
 fun DualPhoneTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val dark = resolveDarkTheme(mode, isSystemInDarkTheme())
     val scheme = if (dark) DarkScheme else LightScheme
+    val arabic = LocalLayoutDirection.current == LayoutDirection.Rtl
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -119,7 +143,7 @@ fun DualPhoneTheme(mode: ThemeMode, content: @Composable () -> Unit) {
             controller.isAppearanceLightNavigationBars = !dark
         }
     }
-    MaterialTheme(colorScheme = scheme, typography = Type, content = content)
+    MaterialTheme(colorScheme = scheme, typography = dualPhoneTypography(arabic), content = content)
 }
 
 private fun Context.findActivity(): Activity? {

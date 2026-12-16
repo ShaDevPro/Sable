@@ -40,8 +40,8 @@ android {
         applicationId = "com.dualphone.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "1.0.39"
+        versionCode = 43
+        versionName = "1.0.42"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "CALLER_ID_API_BASE_URL", "\"$callerIdApiBaseUrl\"")

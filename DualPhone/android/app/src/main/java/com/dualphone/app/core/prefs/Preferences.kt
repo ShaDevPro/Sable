@@ -142,8 +142,8 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         onboardingDone = this[Keys.ONBOARDING] ?: false,
         splashSeen = this[Keys.SPLASH_SEEN] ?: false,
         haptics = this[Keys.HAPTICS] ?: true,
-        vibrateOnAnswer = this[Keys.VIBRATE_ON_ANSWER] ?: false,
-        vibrateOnHangup = this[Keys.VIBRATE_ON_HANGUP] ?: false,
+        vibrateOnAnswer = this[Keys.VIBRATE_ON_ANSWER] ?: true,
+        vibrateOnHangup = this[Keys.VIBRATE_ON_HANGUP] ?: true,
         quickReplies = this[Keys.QUICK_REPLIES]
             ?.takeIf { it.isNotEmpty() }
             ?.split(REPLY_SEPARATOR)

@@ -61,6 +61,7 @@ interface TelecomGateway {
     fun isCallScreeningRoleHeld(): Boolean
     fun screeningRoleIntent(): Intent?
     fun placeCall(number: String, subscriptionId: Int?): PlaceCallResult
+    fun sendServiceCode(code: String, subscriptionId: Int?): ServiceCodeResult
     fun voiceMailNumber(subscriptionId: Int?): String?
     fun silenceRinger()
     fun handoffCall(number: String): Intent
@@ -361,6 +362,33 @@ class AndroidTelecomGateway @Inject constructor(
     override fun handoffCall(number: String): Intent =
         Intent(Intent.ACTION_CALL, Uri.fromParts("tel", PhoneNumbers.sanitizeDialInput(number), null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /**
+     * Envoie un code de service opérateur (MMI/SS) via TelecomManager.placeCall :
+     * le système traite le code et affiche son propre dialogue de résultat.
+     * Pas de garde "composeur par défaut" : les MMI sont traités par Telecom
+     * avec la permission CALL_PHONE, déjà requise au manifest.
+     */
+    override fun sendServiceCode(code: String, subscriptionId: Int?): ServiceCodeResult {
+        val sanitized = PhoneNumbers.sanitizeDialInput(code)
+        if (sanitized.none { it == '*' || it == '#' } && PhoneNumbers.digits(sanitized).isEmpty()) {
+            return ServiceCodeResult.Failed
+        }
+        if (!context.granted(Manifest.permission.CALL_PHONE)) return ServiceCodeResult.PermissionRequired
+        val tm = telecom ?: return ServiceCodeResult.Failed
+        return try {
+            val extras = Bundle()
+            subscriptionId?.let { id -> handleFor(id) }?.let { handle ->
+                extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+            }
+            tm.placeCall(Uri.fromParts("tel", sanitized, null), extras)
+            ServiceCodeResult.Placed
+        } catch (_: SecurityException) {
+            ServiceCodeResult.PermissionRequired
+        } catch (_: Exception) {
+            ServiceCodeResult.Failed
+        }
+    }
 
     override fun voiceMailNumber(subscriptionId: Int?): String? {
         val tm = context.getSystemService(TelephonyManager::class.java) ?: return null

@@ -1,5 +1,6 @@
 package com.dualphone.app.core.common
 
+import android.telephony.PhoneNumberUtils
 import java.text.Collator
 import java.text.Normalizer
 import java.util.Locale
@@ -40,6 +41,26 @@ fun decodeNameOrder(raw: String?): NameOrder =
 
 object PhoneNumbers {
     fun digits(raw: String?): String = raw.orEmpty().filter { it.isDigit() }
+
+    fun toE164(raw: String?, defaultCountryIso: String): String? {
+        if (raw.isNullOrBlank()) return null
+        val input = raw.trim()
+        val region = defaultCountryIso.trim().uppercase(Locale.ROOT)
+        val formatted = PhoneNumberUtils.formatNumberToE164(input, region)
+        if (formatted != null && E164.matches(formatted)) return formatted
+
+        val international = splitInternational(input)
+        if (international != null) {
+            return "+${international.callingCode}${international.national}"
+                .takeIf(E164::matches)
+        }
+        if (input.startsWith("+") || digits(input).startsWith("00")) return null
+
+        val callingCode = CALLING_CODES.firstOrNull { it.second == region }?.first ?: return null
+        val national = digits(input).removePrefix("0")
+        if (national.length !in 6..14) return null
+        return "+$callingCode$national".takeIf(E164::matches)
+    }
 
     fun normalize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
@@ -94,6 +115,16 @@ object PhoneNumbers {
         return false
     }
 
+    /**
+     * MMI/USSD codes (*#06#, *123#, ##002#, *#*#4636#*#*) are interpreted by the
+     * telephony framework itself: no voice call is placed, so they must run
+     * directly and never go through the SIM picker.
+     */
+    fun isMmiCode(raw: String?): Boolean {
+        val s = sanitizeDialInput(raw.orEmpty())
+        return s.length >= 2 && (s.startsWith("*") || s.startsWith("#")) && s.contains("#")
+    }
+
     fun sanitizeDialInput(raw: String): String =
         raw.filter { it.isDigit() || it == '+' || it == '*' || it == '#' || it == ',' || it == ';' }
             .let { value ->
@@ -119,6 +150,7 @@ object PhoneNumbers {
     private val EMERGENCY = setOf(
         "112", "911", "999", "000", "110", "15", "17", "18", "119", "190", "100", "101", "102", "108", "113",
     )
+    private val E164 = Regex("^\\+[1-9]\\d{6,14}$")
 
     /** Longest-prefix matching is guaranteed by sorting. */
     private val CALLING_CODES: List<Pair<String, String>> = listOf(
@@ -711,4 +743,94 @@ fun evaluateCallFeedback(
         prev.copy(hasTerminated = true) to event
     }
     else -> prev to CallVibrationEvent.NONE
+}
+
+private val LINKED_MIME_MAP: Map<String, Pair<LinkedAppKind, LinkedActionKind>> = mapOf(
+    "vnd.android.cursor.item/vnd.com.whatsapp.profile" to (LinkedAppKind.WHATSAPP to LinkedActionKind.MESSAGE),
+    "vnd.android.cursor.item/vnd.com.whatsapp.voip.call" to (LinkedAppKind.WHATSAPP to LinkedActionKind.VOICE_CALL),
+    "vnd.android.cursor.item/vnd.com.whatsapp.video.call" to (LinkedAppKind.WHATSAPP to LinkedActionKind.VIDEO_CALL),
+    "vnd.android.cursor.item/vnd.com.whatsapp.w4b.profile" to (LinkedAppKind.WHATSAPP_BUSINESS to LinkedActionKind.MESSAGE),
+    "vnd.android.cursor.item/vnd.com.whatsapp.w4b.voip.call" to (LinkedAppKind.WHATSAPP_BUSINESS to LinkedActionKind.VOICE_CALL),
+    "vnd.android.cursor.item/vnd.com.whatsapp.w4b.video.call" to (LinkedAppKind.WHATSAPP_BUSINESS to LinkedActionKind.VIDEO_CALL),
+    "vnd.android.cursor.item/vnd.com.viber.voip.viber_number_message" to (LinkedAppKind.VIBER to LinkedActionKind.MESSAGE),
+    "vnd.android.cursor.item/vnd.com.viber.voip.viber_number_call" to (LinkedAppKind.VIBER to LinkedActionKind.VOICE_CALL),
+    "vnd.android.cursor.item/vnd.com.viber.voip.viber_number_video_call" to (LinkedAppKind.VIBER to LinkedActionKind.VIDEO_CALL),
+    "vnd.android.cursor.item/vnd.org.telegram.messenger.android.profile" to (LinkedAppKind.TELEGRAM to LinkedActionKind.MESSAGE),
+    "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call" to (LinkedAppKind.TELEGRAM to LinkedActionKind.VOICE_CALL),
+    "vnd.android.cursor.item/vnd.org.telegram.messenger.android.call.video" to (LinkedAppKind.TELEGRAM to LinkedActionKind.VIDEO_CALL),
+    "vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.contact" to (LinkedAppKind.SIGNAL to LinkedActionKind.MESSAGE),
+    "vnd.android.cursor.item/vnd.org.thoughtcrime.securesms.call" to (LinkedAppKind.SIGNAL to LinkedActionKind.VOICE_CALL),
+)
+
+/** Identifie le réseau tiers et l'action associés à un MIME type `ContactsContract.Data`. */
+fun classifyLinkedMimeType(mimeType: String?): Pair<LinkedAppKind, LinkedActionKind>? =
+    mimeType?.trim()?.lowercase(Locale.ROOT)?.let(LINKED_MIME_MAP::get)
+
+/** Déduplique et ordonne les actions tierces liées d'un contact. */
+fun deduplicateLinkedActions(actions: List<LinkedAppAction>): List<LinkedAppAction> =
+    actions
+        .filter { it.dataId > 0L }
+        .distinctBy { it.app to it.action }
+        .sortedWith(compareBy<LinkedAppAction> { it.app.ordinal }.thenBy { it.action.ordinal })
+
+/** Retourne les chiffres E.164 (sans « + ») pour le repli `https://wa.me/<digits>`. */
+fun whatsappDigitsForFallback(rawNumber: String, defaultCountryIso: String): String {
+    val normalized = PhoneNumbers.toE164(rawNumber, defaultCountryIso) ?: rawNumber
+    return PhoneNumbers.digits(normalized)
+}
+
+fun whatsappChatDigits(rawNumber: String?, defaultCountryIso: String): String? {
+    if (rawNumber.isNullOrBlank()) return null
+    val jidNumber = rawNumber.substringBefore('@').takeIf { '@' in rawNumber }
+    val normalized = jidNumber ?: PhoneNumbers.toE164(rawNumber, defaultCountryIso) ?: return null
+    return PhoneNumbers.digits(normalized).takeIf { it.length in 7..15 }
+}
+
+/** Retourne la clé normalisée du numéro le plus récemment appelé parmi [phones], ou `null` si aucun. */
+fun findLastUsedPhoneKey(
+    phones: List<LabeledValue>,
+    calls: List<CallEntry>,
+): String? {
+    if (phones.isEmpty() || calls.isEmpty()) return null
+    val contactKeys = phones
+        .mapNotNull { PhoneNumbers.comparisonKey(it.value).takeIf(String::isNotEmpty) }
+        .toSet()
+    if (contactKeys.isEmpty()) return null
+    return calls
+        .asSequence()
+        .sortedWith(compareByDescending<CallEntry> { it.dateMillis }.thenByDescending { it.id })
+        .map { PhoneNumbers.comparisonKey(it.number) }
+        .firstOrNull { it.isNotEmpty() && it in contactKeys }
+}
+
+/** Place le numéro correspondant à [lastUsedKey] en première position tout en préservant l'ordre des autres. */
+fun orderPhonesWithLastUsed(
+    phones: List<LabeledValue>,
+    lastUsedKey: String?,
+): List<LabeledValue> {
+    if (lastUsedKey.isNullOrBlank() || phones.size <= 1) return phones
+    val index = phones.indexOfFirst { PhoneNumbers.comparisonKey(it.value) == lastUsedKey }
+    if (index <= 0) return phones
+    return buildList(phones.size) {
+        add(phones[index])
+        phones.forEachIndexed { i, item -> if (i != index) add(item) }
+    }
+}
+
+/** Sélectionne le dernier numéro appelé pour un contact dans la liste, ou garde [fallback] si aucun appel. */
+fun selectLastUsedContactNumber(
+    contactNumbers: List<String>,
+    latestCallByKey: Map<String, Long>,
+    fallback: String?,
+): String? {
+    if (contactNumbers.isEmpty() || latestCallByKey.isEmpty()) return fallback
+    return contactNumbers
+        .mapNotNull { number ->
+            val key = PhoneNumbers.comparisonKey(number)
+            val ts = if (key.isNotEmpty()) latestCallByKey[key] else null
+            if (ts != null) number to ts else null
+        }
+        .maxByOrNull { it.second }
+        ?.first
+        ?: fallback
 }

@@ -85,6 +85,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -142,6 +143,8 @@ import com.dualphone.app.feature.settings.AccountsScreen
 import com.dualphone.app.feature.settings.BackupScreen
 import com.dualphone.app.feature.settings.BlockScreen
 import com.dualphone.app.feature.settings.BlockedCallsScreen
+import com.dualphone.app.feature.settings.CarrierServicesScreen
+import com.dualphone.app.feature.settings.CarrierSimScreen
 import com.dualphone.app.feature.settings.DiagnosticsScreen
 import com.dualphone.app.feature.settings.DuplicatesScreen
 import com.dualphone.app.feature.settings.AboutScreen
@@ -153,6 +156,7 @@ import com.dualphone.app.feature.settings.SettingsScreen
 import com.dualphone.app.feature.settings.TermsScreen
 import com.dualphone.app.feature.settings.TrashScreen
 import com.dualphone.app.feature.voicemail.VoicemailScreen
+import kotlinx.coroutines.flow.Flow
 
 private enum class PhoneTab(val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     Favorites(R.string.nav_favorites, Icons.Filled.Star),
@@ -207,6 +211,10 @@ fun PhoneNav(initialNumber: String?, placeImmediately: Boolean, openKeypad: Bool
         composable("share-app") { ShareAppScreen(onBack = { nav.popBackStack() }) }
         composable("accounts") { AccountsScreen(onBack = { nav.popBackStack() }) }
         composable("voicemail") { VoicemailScreen(onBack = { nav.popBackStack() }) }
+        composable("carrier_services") {
+            CarrierServicesScreen(onBack = { nav.popBackStack() }, onOpen = { subId -> nav.navigate("carrier_sim/$subId") })
+        }
+        composable("carrier_sim/{subId}") { CarrierSimScreen(onBack = { nav.popBackStack() }) }
         composable("duplicates") { DuplicatesScreen(onBack = { nav.popBackStack() }) }
         composable("trash") { TrashScreen(onBack = { nav.popBackStack() }) }
         composable("call/{key}") { CallDetailRoute(nav, onBack = { nav.popBackStack() }) }
@@ -281,6 +289,10 @@ fun ContactsNav(
         composable("share-app") { ShareAppScreen(onBack = { nav.popBackStack() }) }
         composable("accounts") { AccountsScreen(onBack = { nav.popBackStack() }) }
         composable("voicemail") { VoicemailScreen(onBack = { nav.popBackStack() }) }
+        composable("carrier_services") {
+            CarrierServicesScreen(onBack = { nav.popBackStack() }, onOpen = { subId -> nav.navigate("carrier_sim/$subId") })
+        }
+        composable("carrier_sim/{subId}") { CarrierSimScreen(onBack = { nav.popBackStack() }) }
         composable("duplicates") { DuplicatesScreen(onBack = { nav.popBackStack() }) }
         composable("trash") { TrashScreen(onBack = { nav.popBackStack() }) }
         composable("groups") {
@@ -389,6 +401,7 @@ private fun PhoneHome(
                     title = { Text(stringResource(PhoneTab.entries[tab].label), fontWeight = FontWeight.SemiBold) },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     actions = {
+                        CreditBadgeHost()
                         IconButton(onClick = { nav.navigate("search") }) { Icon(Icons.Filled.Search, stringResource(R.string.action_search)) }
                         IconButton(onClick = { nav.navigate("groups") }) { Icon(Icons.Filled.Groups, stringResource(R.string.groups_title)) }
                         IconButton(onClick = { nav.navigate("settings") }) { Icon(Icons.Filled.Settings, stringResource(R.string.action_settings)) }
@@ -544,8 +557,6 @@ private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
     val digits by vm.digits.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val sims by vm.sims.collectAsStateWithLifecycle()
-    var ask by remember { mutableStateOf<Pair<String, List<SimLine>>?>(null) }
-    LaunchedEffect(vm) { vm.askSim.collect { ask = it } }
     val view = LocalView.current
     val shell: ShellViewModel = hiltViewModel()
     val prefs by shell.preferences.collectAsStateWithLifecycle()
@@ -880,32 +891,129 @@ private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
             }
         }
     }
-    ask?.let { (number, lines) ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { ask = null },
-            title = { Text(stringResource(R.string.sim_sheet_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    lines.forEach { line ->
-                        DualButton(simLabel(line), onClick = {
-                            ask = null
-                            vm.placeWithSim(number, line.subscriptionId)
-                        })
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { ask = null }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
-    }
+    SimPickerHost(askSim = vm.askSim, onPick = vm::placeWithSim)
 }
 
 fun simLabel(line: SimLine): String {
     val carrier = line.carrier.ifBlank { line.displayName }.ifBlank { "SIM ${line.slotIndex + 1}" }
     val number = line.number?.let { " · ${ltrSafe(it)}" }.orEmpty()
     return "SIM ${line.slotIndex + 1} · $carrier$number"
+}
+
+/** Collects a ViewModel's ask-for-SIM events and shows the unified [SimPickerDialog]. */
+@Composable
+fun SimPickerHost(askSim: Flow<Pair<String, List<SimLine>>>, onPick: (String, Int) -> Unit) {
+    var ask by remember { mutableStateOf<Pair<String, List<SimLine>>?>(null) }
+    LaunchedEffect(askSim) { askSim.collect { ask = it } }
+    ask?.let { (number, lines) ->
+        SimPickerDialog(
+            number = number,
+            lines = lines,
+            onPick = { line ->
+                ask = null
+                onPick(number, line.subscriptionId)
+            },
+            onDismiss = { ask = null },
+        )
+    }
+}
+
+/**
+ * Unified SIM picker for every call entry point (keypad, recents, favorites,
+ * contact details). Light-gray rows replace the dark primary buttons, and the
+ * number being dialed is shown for context, so the system "call with" dialog
+ * is never needed.
+ */
+@Composable
+fun SimPickerDialog(
+    number: String,
+    lines: List<SimLine>,
+    onPick: (SimLine) -> Unit,
+    onDismiss: () -> Unit,
+    titleRes: Int? = null,
+    rowIcon: ImageVector = Icons.Filled.Call,
+) {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = scheme.surfaceContainer,
+        title = {
+            Column {
+                Text(stringResource(titleRes ?: R.string.sim_sheet_title), style = MaterialTheme.typography.titleLarge)
+                if (number.isNotBlank()) {
+                    Text(
+                        ltrSafe(number),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                lines.forEachIndexed { index, line ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(scheme.surfaceContainerHighest)
+                            .clickable { onPick(line) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(scheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                (index + 1).toString(),
+                                color = scheme.onPrimary,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        Text(
+                            simLabel(line),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            rowIcon,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(scheme.surfaceContainerHighest)
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.action_cancel),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface,
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+    )
 }
 
 fun messageTextStatic(context: android.content.Context, message: UserMessage): String {

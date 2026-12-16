@@ -33,7 +33,6 @@
     <string name="action_skip">Plus tard</string>
     <string name="action_grant">Autoriser</string>
     <string name="action_open_settings">Ouvrir les réglages</string>
-    <string name="action_delete_all">Tout supprimer</string>
     <string name="action_done">Terminé</string>
     <string name="cd_delete_digit">Effacer un chiffre</string>
     <string name="cd_avatar">Photo du contact</string>
@@ -71,6 +70,8 @@
     <string name="call_outgoing">Appel sortant</string>
     <string name="call_active">En ligne</string>
     <string name="call_holding">En attente</string>
+    <string name="call_will_hold">Sera mis en attente si vous répondez</string>
+    <string name="call_answer_end_current">Répondre et raccrocher l\'appel en cours</string>
     <string name="call_ended">Appel terminé</string>
     <string name="call_connecting">Connexion</string>
     <string name="call_dialing">Numérotation</string>
@@ -105,7 +106,6 @@
     <string name="recents_missed">Manqués</string>
     <string name="recents_rejected">Refusés</string>
     <string name="recents_delete_body">Supprimer les appels sélectionnés du journal de l’appareil ?</string>
-    <string name="recents_delete_all_body">Supprimer tout le journal d’appels de cet appareil ?</string>
     <string name="kind_incoming">Entrant</string>
     <string name="kind_outgoing">Sortant</string>
     <string name="kind_missed">Manqué</string>
@@ -573,6 +573,13 @@
     <string name="update_available_title">Une mise à jour est disponible</string>
     <string name="update_available_message">Une nouvelle version de %1$s peut être téléchargée.</string>
     <string name="update_version_label">Version %1$s</string>
+    <string name="update_check_action">Vérifier les mises à jour</string>
+    <string name="update_checking">Vérification des mises à jour…</string>
+    <string name="update_check_current_title">Application à jour</string>
+    <string name="update_check_current_message">Vous utilisez la dernière version disponible.</string>
+    <string name="update_check_failed_title">Vérification impossible</string>
+    <string name="update_check_failed_message">Le service de mise à jour est inaccessible. Vérifiez votre connexion puis réessayez.</string>
+    <string name="update_check_close">Fermer</string>
     <string name="update_install_confirmation">L’APK sera vérifié avant l’ouverture de l’installateur Android. Android vous demandera de confirmer l’installation.</string>
     <string name="update_action">Télécharger la mise à jour</string>
     <string name="update_later">Plus tard</string>
@@ -583,4 +590,64 @@
     <string name="update_checksum_failed">Le fichier téléchargé n’a pas passé le contrôle de sécurité et ne sera pas installé.</string>
     <string name="update_install_failed">Android n’a pas pu ouvrir l’installateur. Réessayez plus tard.</string>
     <string name="update_unknown_sources_required">Autorisez cette application à installer des applications dans les paramètres Android, puis revenez continuer.</string>
+    <string name="contact_linked_apps">Réseaux liés</string>
+    <string name="linked_action_message">Message</string>
+    <string name="linked_action_call">Appel</string>
+    <string name="linked_action_video">Vidéo</string>
+    <string name="linked_app_unavailable">Application indisponible sur cet appareil</string>
+    <string name="contact_last_used">Dernier utilisé</string>
+    <string name="linked_phone_number">Numéro associé : %1$s</string>
+
+    <!-- Carrier services (per-SIM operator services, Google Phone parity) -->
+    <string name="svc_title">Services opérateur</string>
+    <string name="svc_subtitle">SIM %1$d · %2$s</string>
+    <string name="svc_desc_pick">Choisissez la SIM dont vous voulez gérer les services opérateur.</string>
+    <string name="svc_none">Aucune SIM active détectée</string>
+    <string name="svc_querying">Interrogation du réseau…</string>
+    <string name="svc_updating">Envoi du code au réseau…</string>
+    <string name="svc_error">Impossible d\'envoyer le code. Vérifiez le réseau ou les autorisations.</string>
+    <string name="svc_network_default">Réglage réseau par défaut</string>
+    <string name="svc_wait_title">Appel en attente</string>
+    <string name="svc_wait_desc">Être averti des appels entrants lorsque vous êtes déjà en communication.</string>
+    <string name="svc_wait_enabled">Activé</string>
+    <string name="svc_wait_disabled">Désactivé</string>
+    <string name="svc_fwd_title">Renvoi d\'appel</string>
+    <string name="svc_fwd_desc">Les appels seront transférés vers ce numéro par votre opérateur.</string>
+    <string name="svc_fwd_always">Toujours transférer</string>
+    <string name="svc_fwd_busy">Si occupé</string>
+    <string name="svc_fwd_unanswered">Sans réponse</string>
+    <string name="svc_fwd_unreachable">Si injoignable</string>
+    <string name="svc_fwd_reset">Réinitialiser toutes les règles</string>
+    <string name="svc_fwd_active_to">Transféré vers %1$s</string>
+    <string name="svc_fwd_off">Désactivé</string>
+    <string name="svc_fwd_number_hint">Numéro de téléphone</string>
+    <string name="svc_fwd_enable">Activer</string>
+    <string name="svc_fwd_disable">Désactiver</string>
+    <string name="svc_fwd_reset_done">Toutes les règles de renvoi ont été réinitialisées</string>
+    <string name="svc_cid_title">Présentation du numéro</string>
+    <string name="svc_cid_desc">Choisissez si votre numéro est affiché aux personnes que vous appelez.</string>
+    <string name="svc_cid_show">Afficher le numéro</string>
+    <string name="svc_cid_hide">Masquer le numéro</string>
+    <string name="svc_vm_title">Messagerie vocale</string>
+    <string name="svc_vm_number">Numéro de messagerie</string>
+    <string name="svc_vm_number_desc">Géré par votre opérateur et les réglages du téléphone.</string>
+    <string name="svc_vm_edit">Modifier dans les réglages du téléphone</string>
+    <string name="svc_vm_missing">Non disponible</string>
+    <string name="svc_pin_title">Verrouillage SIM</string>
+    <string name="svc_pin_desc">Demander le code PIN de la SIM à chaque démarrage du téléphone.</string>
+    <string name="svc_pin_manage">Gérer le verrouillage SIM</string>
+    <string name="svc_pin_hint">Géré dans les paramètres de sécurité du système</string>
+
+    <!-- Credit badge (header) -->
+    <string name="credit_badge">Crédit</string>
+    <string name="credit_setup_title">Codes de consultation du crédit</string>
+    <string name="credit_setup_desc">Saisissez le code USSD de consultation du crédit de chaque opérateur. À renseigner une seule fois.</string>
+    <string name="credit_code_hint">Code USSD</string>
+    <string name="credit_save">Enregistrer</string>
+    <string name="credit_pick_title">Consulter le crédit de</string>
+    <string name="credit_response_label">Réponse de l\'opérateur</string>
+    <string name="credit_copy">Copier</string>
+    <string name="credit_no_title">Aucune réponse du réseau</string>
+    <string name="credit_sms_body">Aucune réponse USSD reçue. Certains opérateurs (ex. Mobilis en Algérie) envoient le crédit par SMS — attendez un message. Sinon, vérifiez le code enregistré.</string>
+    <string name="credit_sent_system">Code envoyé — la réponse s\'affichera à l\'écran</string>
 </resources>

@@ -273,6 +273,20 @@ class DomainLogicTest {
         assertEquals(SimChoicePlan.Use(1), planSim(listOf(sim1, sim2), null, null))
     }
 
+    @Test fun mmiCodesRunDirectlyWithoutSimPicker() {
+        assertTrue(PhoneNumbers.isMmiCode("*#06#"))
+        assertTrue(PhoneNumbers.isMmiCode("*123#"))
+        assertTrue(PhoneNumbers.isMmiCode("##002#"))
+        assertTrue(PhoneNumbers.isMmiCode("*#*#4636#*#*"))
+        assertTrue(PhoneNumbers.isMmiCode(" *#06# "))
+        assertFalse(PhoneNumbers.isMmiCode("+33612345678"))
+        assertFalse(PhoneNumbers.isMmiCode("911"))
+        assertFalse(PhoneNumbers.isMmiCode("*"))
+        assertFalse(PhoneNumbers.isMmiCode("#"))
+        assertFalse(PhoneNumbers.isMmiCode(""))
+        assertFalse(PhoneNumbers.isMmiCode(null))
+    }
+
     @Test fun blockingNeverTouchesEmergencyAndNeedsScreening() {
         assertEquals(
             BlockAction.SKIP_EMERGENCY,

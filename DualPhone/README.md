@@ -1,6 +1,6 @@
 # DualPhone
 
-**DualPhone** is a single Android APK (`com.dualphone.app`, currently `1.0.36` / `versionCode 37`) that exposes two independent launcher shortcuts: **Phone** and **Contacts**. Together with **Sable Messages** (`app.sable`), the Sable suite provides three launcher roles across two APKs.
+**DualPhone** is a single Android APK (`com.dualphone.app`, currently `1.0.41` / `versionCode 42`) that exposes two independent launcher shortcuts: **Phone** and **Contacts**. Together with **Sable Messages** (`app.sable`), the Sable suite provides three launcher roles across two APKs.
 
 DualPhone relies directly on Android's official **Telecom** framework and **ContactsProvider**—without maintaining a duplicate database for call logs or contacts.
 

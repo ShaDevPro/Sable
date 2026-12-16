@@ -38,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,7 +77,6 @@ import com.dualphone.app.core.database.CallerEntryEntity
 import com.dualphone.app.core.designsystem.AttentionRed
 import com.dualphone.app.core.designsystem.Avatar
 import com.dualphone.app.core.designsystem.ChipRow
-import com.dualphone.app.core.designsystem.ConfirmDialog
 import com.dualphone.app.core.designsystem.DualButton
 import com.dualphone.app.core.designsystem.EmptyState
 import com.dualphone.app.feature.phone.CallKindIcon
@@ -92,6 +90,7 @@ import com.dualphone.app.feature.phone.kindLabel
 import com.dualphone.app.feature.phone.messageTextStatic
 import com.dualphone.app.feature.phone.relativeLabel
 import com.dualphone.app.feature.phone.sendSmsTo
+import com.dualphone.app.feature.phone.SimPickerHost
 import com.dualphone.app.feature.phone.toast
 import kotlinx.coroutines.launch
 
@@ -117,6 +116,7 @@ fun RecentsBody(
     LaunchedEffect(vm) {
         vm.handoff.collect { context.handoffCall(it) }
     }
+    SimPickerHost(askSim = vm.askSim, onPick = vm::placeWithSim)
     DisposableEffect(lifecycle, vm) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) vm.refresh()
@@ -124,7 +124,6 @@ fun RecentsBody(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    var confirmAll by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxSize()
@@ -172,17 +171,6 @@ fun RecentsBody(
                 if (groups.isEmpty()) {
                     EmptyState(stringResource(R.string.recents_empty), stringResource(R.string.history_empty))
                 } else {
-                    if (!ui.selecting) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { confirmAll = true }) {
-                                Text(
-                                    stringResource(R.string.action_delete_all),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                    }
                     LazyColumn(
                         state = listState,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -201,6 +189,7 @@ fun RecentsBody(
                                     }
                                     false
                                 },
+                                positionalThreshold = { totalDistance -> totalDistance * 0.35f },
                             )
                             SwipeToDismissBox(
                                 state = swipeState,
@@ -270,16 +259,6 @@ fun RecentsBody(
                 }
             }
         }
-    }
-    if (confirmAll) {
-        ConfirmDialog(
-            stringResource(R.string.action_delete_all),
-            stringResource(R.string.recents_delete_all_body),
-            stringResource(R.string.confirm_yes),
-            stringResource(R.string.action_cancel),
-            onConfirm = { confirmAll = false; vm.deleteAll() },
-            onDismiss = { confirmAll = false },
-        )
     }
 }
 
