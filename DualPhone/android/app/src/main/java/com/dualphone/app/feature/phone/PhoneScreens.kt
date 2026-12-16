@@ -932,6 +932,7 @@ fun SimPickerDialog(
     onDismiss: () -> Unit,
     titleRes: Int? = null,
     rowIcon: ImageVector = Icons.Filled.Call,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     AlertDialog(
@@ -1010,6 +1011,7 @@ fun SimPickerDialog(
                         color = scheme.onSurface,
                     )
                 }
+                footer?.invoke()
             }
         },
         confirmButton = {},

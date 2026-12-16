@@ -650,4 +650,6 @@
     <string name="credit_no_title">Aucune réponse du réseau</string>
     <string name="credit_sms_body">Aucune réponse USSD reçue. Certains opérateurs (ex. Mobilis en Algérie) envoient le crédit par SMS — attendez un message. Sinon, vérifiez le code enregistré.</string>
     <string name="credit_sent_system">Code envoyé — la réponse s\'affichera à l\'écran</string>
+    <string name="credit_edit_title">Modifier les codes USSD</string>
+    <string name="credit_edit_codes">Modifier les codes USSD</string>
 </resources>

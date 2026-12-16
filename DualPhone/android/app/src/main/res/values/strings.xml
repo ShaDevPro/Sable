@@ -650,4 +650,6 @@
     <string name="credit_no_title">No network response</string>
     <string name="credit_sms_body">No USSD response was received. Some operators (e.g. Mobilis in Algeria) send the balance by SMS — wait for a message. Otherwise, double-check the code you saved.</string>
     <string name="credit_sent_system">Code sent — the response will appear on screen</string>
+    <string name="credit_edit_title">Edit USSD codes</string>
+    <string name="credit_edit_codes">Edit USSD codes</string>
 </resources>

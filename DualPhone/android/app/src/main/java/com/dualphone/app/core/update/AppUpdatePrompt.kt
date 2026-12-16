@@ -45,37 +45,7 @@ private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 @Composable
 fun AppUpdatePromptHost() {
     val context = LocalContext.current
-    val activity = context as? Activity ?: return
-    val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<AppReleaseInfo?>(null) }
-    var downloading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<Int?>(null) }
-    var pendingInstallUri by remember { mutableStateOf<Uri?>(null) }
-
-    val installPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) {
-        val uri = pendingInstallUri
-        if (uri == null) {
-            downloading = false
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-            context.packageManager.canRequestPackageInstalls()
-        ) {
-            try {
-                launchApkInstaller(activity, uri)
-                pendingInstallUri = null
-                release = null
-            } catch (error: Exception) {
-                Log.w("AppUpdate", "Could not launch Android's APK installer", error)
-                errorMessage = R.string.update_install_failed
-            } finally {
-                downloading = false
-            }
-        } else {
-            errorMessage = R.string.update_unknown_sources_required
-            downloading = false
-        }
-    }
 
     LaunchedEffect(Unit) {
         if (!shouldCheckForUpdate(context)) return@LaunchedEffect
@@ -92,11 +62,61 @@ fun AppUpdatePromptHost() {
     }
 
     val currentRelease = release ?: return
+    AppUpdatePromptDialog(
+        release = currentRelease,
+        onDismiss = { release = null },
+    )
+}
+
+/**
+ * Popup de mise à jour complet : badge de version, téléchargement vérifié
+ * (SHA-256), gestion de la permission « sources inconnues », puis installateur
+ * système. Réutilisé par le host automatique et par la vérification manuelle
+ * de l'écran « À propos ».
+ */
+@Composable
+fun AppUpdatePromptDialog(
+    release: AppReleaseInfo,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity ?: return
+    val scope = rememberCoroutineScope()
+    var downloading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<Int?>(null) }
+    var pendingInstallUri by remember { mutableStateOf<Uri?>(null) }
+
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val uri = pendingInstallUri
+        if (uri == null) {
+            downloading = false
+        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+        ) {
+            try {
+                launchApkInstaller(activity, uri)
+                pendingInstallUri = null
+                onDismiss()
+            } catch (error: Exception) {
+                Log.w("AppUpdate", "Could not launch Android's APK installer", error)
+                errorMessage = R.string.update_install_failed
+            } finally {
+                downloading = false
+            }
+        } else {
+            errorMessage = R.string.update_unknown_sources_required
+            downloading = false
+        }
+    }
+
+    val currentRelease = release
     AlertDialog(
         onDismissRequest = {
             if (!downloading) {
                 snoozeUpdate(context, currentRelease.versionName)
-                release = null
+                onDismiss()
             }
         },
         title = {
@@ -160,7 +180,7 @@ fun AppUpdatePromptHost() {
                             } else {
                                 launchApkInstaller(activity, existingApk)
                                 pendingInstallUri = null
-                                release = null
+                                onDismiss()
                             }
                         } catch (error: ActivityNotFoundException) {
                             Log.w("AppUpdate", "Could not open Android install settings", error)
@@ -185,7 +205,7 @@ fun AppUpdatePromptHost() {
                                 } else {
                                     launchApkInstaller(activity, apkUri)
                                     pendingInstallUri = null
-                                    release = null
+                                    onDismiss()
                                     downloading = false
                                 }
                             } catch (error: CancellationException) {
@@ -211,7 +231,7 @@ fun AppUpdatePromptHost() {
                 enabled = !downloading,
                 onClick = {
                     snoozeUpdate(context, currentRelease.versionName)
-                    release = null
+                    onDismiss()
                 },
             ) {
                 Text(stringResource(R.string.update_later))

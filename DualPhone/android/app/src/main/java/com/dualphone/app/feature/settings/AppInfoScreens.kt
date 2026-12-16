@@ -56,6 +56,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dualphone.app.BuildConfig
 import com.dualphone.app.R
+import com.dualphone.app.core.update.AppReleaseInfo
+import com.dualphone.app.core.update.AppUpdatePromptDialog
 import com.dualphone.app.core.update.fetchLatestAppRelease
 import com.dualphone.app.feature.phone.CopyrightFooter
 import com.google.zxing.BarcodeFormat
@@ -141,18 +143,17 @@ fun AboutScreen(onBack: () -> Unit) {
     }
 }
 
-private enum class ManualUpdateOutcome { AVAILABLE, CURRENT, FAILED }
+private enum class ManualUpdateOutcome { CURRENT, FAILED }
 
-private data class ManualUpdateResult(
-    val outcome: ManualUpdateOutcome,
-    val versionName: String? = null,
-)
+private data class ManualUpdateResult(val outcome: ManualUpdateOutcome)
 
 @Composable
 private fun ManualUpdateCheckButton(appId: String) {
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ManualUpdateResult?>(null) }
+    // Mise à jour détectée : on ouvre le popup complet (téléchargement + installation).
+    var pendingRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
 
     Button(
         onClick = {
@@ -160,10 +161,10 @@ private fun ManualUpdateCheckButton(appId: String) {
             scope.launch {
                 try {
                     val latest = fetchLatestAppRelease(appId, BuildConfig.VERSION_NAME)
-                    result = if (latest.updateAvailable) {
-                        ManualUpdateResult(ManualUpdateOutcome.AVAILABLE, latest.versionName)
+                    if (latest.updateAvailable) {
+                        pendingRelease = latest
                     } else {
-                        ManualUpdateResult(ManualUpdateOutcome.CURRENT, BuildConfig.VERSION_NAME)
+                        result = ManualUpdateResult(ManualUpdateOutcome.CURRENT)
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -198,14 +199,19 @@ private fun ManualUpdateCheckButton(appId: String) {
         }
     }
 
+    pendingRelease?.let { release ->
+        AppUpdatePromptDialog(
+            release = release,
+            onDismiss = { pendingRelease = null },
+        )
+    }
+
     result?.let { checkResult ->
         val resultColor = when (checkResult.outcome) {
-            ManualUpdateOutcome.AVAILABLE -> MaterialTheme.colorScheme.primary
             ManualUpdateOutcome.CURRENT -> MaterialTheme.colorScheme.tertiary
             ManualUpdateOutcome.FAILED -> MaterialTheme.colorScheme.error
         }
         val resultIcon = when (checkResult.outcome) {
-            ManualUpdateOutcome.AVAILABLE -> Icons.Filled.Refresh
             ManualUpdateOutcome.CURRENT -> Icons.Filled.CheckCircle
             ManualUpdateOutcome.FAILED -> Icons.Filled.ErrorOutline
         }
@@ -228,7 +234,6 @@ private fun ManualUpdateCheckButton(appId: String) {
                 Text(
                     stringResource(
                         when (checkResult.outcome) {
-                            ManualUpdateOutcome.AVAILABLE -> R.string.update_available_title
                             ManualUpdateOutcome.CURRENT -> R.string.update_check_current_title
                             ManualUpdateOutcome.FAILED -> R.string.update_check_failed_title
                         },
@@ -240,8 +245,6 @@ private fun ManualUpdateCheckButton(appId: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
                         when (checkResult.outcome) {
-                            ManualUpdateOutcome.AVAILABLE ->
-                                stringResource(R.string.update_available_message, stringResource(R.string.app_name))
                             ManualUpdateOutcome.CURRENT ->
                                 stringResource(R.string.update_check_current_message)
                             ManualUpdateOutcome.FAILED ->
@@ -249,20 +252,6 @@ private fun ManualUpdateCheckButton(appId: String) {
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    checkResult.versionName?.let { versionName ->
-                        Surface(
-                            shape = RoundedCornerShape(50.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
-                            Text(
-                                stringResource(R.string.update_version_label, versionName),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
                 }
             },
             confirmButton = {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material3.AlertDialog
@@ -56,6 +57,7 @@ import com.dualphone.app.R
 import com.dualphone.app.core.common.SimLine
 import com.dualphone.app.core.permissions.granted
 import com.dualphone.app.core.prefs.CarrierServiceStore
+import com.dualphone.app.core.telecom.ServiceCodeResult
 import com.dualphone.app.core.telecom.TelecomGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -78,6 +80,9 @@ data class CreditSim(
 sealed interface CreditState {
     data object Idle : CreditState
     data class Setup(val sims: List<CreditSim>) : CreditState
+
+    /** Réouverture du réglage pour modifier des codes déjà enregistrés. */
+    data class Editing(val sims: List<CreditSim>) : CreditState
     data class Picking(val sims: List<CreditSim>) : CreditState
     data class Loading(val sim: CreditSim) : CreditState
     data class Response(val sim: CreditSim, val text: String) : CreditState
@@ -126,6 +131,18 @@ class CreditViewModel @Inject constructor(
         }
     }
 
+    /** Réouvre le réglage, champs pré-remplis, pour modifier les codes USSD. */
+    fun editCodes() {
+        consultJob?.cancel()
+        viewModelScope.launch {
+            val prefs = store.prefs.first()
+            val sims = gateway.simLines().filter { it.active }.map { line ->
+                CreditSim(line, store.creditCode(prefs, line.subscriptionId))
+            }
+            if (sims.isNotEmpty()) _state.value = CreditState.Editing(sims)
+        }
+    }
+
     /** Choix de la SIM à consulter : réponse USSD via TelephonyManager, popup premium. */
     fun pick(sim: CreditSim) {
         val code = sim.code ?: return
@@ -138,12 +155,24 @@ class CreditViewModel @Inject constructor(
         }
         _state.value = CreditState.Loading(sim)
         consultJob = viewModelScope.launch {
-            // Délai raisonnable : au-delà, l'opérateur répond hors USSD (SMS) ou pas du tout.
-            val response = withTimeoutOrNull(12_000L) { sendUssd(sim.line.subscriptionId, code) }
-            _state.value = if (response.isNullOrBlank()) {
-                CreditState.NoResponse(sim)
+            // 1) Tentative premium : capture de la réponse via TelephonyManager.
+            // Délai court : sur certains ROM OEM (Oplus, Samsung…) sendUssdRequest
+            // ne rappelle jamais ; inutile de faire patienter l'utilisateur 12 s.
+            val response = withTimeoutOrNull(8_000L) { sendUssd(sim.line.subscriptionId, code) }
+            if (!response.isNullOrBlank()) {
+                _state.value = CreditState.Response(sim, response)
+                return@launch
+            }
+            // 2) Repli universel : envoi via Telecom, le système traite le code
+            // et affiche SON dialogue natif avec la réponse de l'opérateur.
+            val outcome = gateway.sendServiceCode(code, sim.line.subscriptionId)
+            if (outcome == ServiceCodeResult.Placed) {
+                context.toast(context.getString(R.string.credit_sent_system))
+                _state.value = CreditState.Idle
             } else {
-                CreditState.Response(sim, response)
+                // Ni réponse USSD, ni envoi Telecom (permission/réseau) :
+                // explication SMS (ex. Mobilis) + vérification du code.
+                _state.value = CreditState.NoResponse(sim)
             }
         }
     }
@@ -231,6 +260,14 @@ fun CreditBadgeHost(vm: CreditViewModel = hiltViewModel()) {
     when (val s = state) {
         is CreditState.Setup -> SetupDialog(
             sims = s.sims,
+            title = stringResource(R.string.credit_setup_title),
+            onSave = vm::save,
+            onDismiss = vm::dismiss,
+        )
+
+        is CreditState.Editing -> SetupDialog(
+            sims = s.sims,
+            title = stringResource(R.string.credit_edit_title),
             onSave = vm::save,
             onDismiss = vm::dismiss,
         )
@@ -244,6 +281,33 @@ fun CreditBadgeHost(vm: CreditViewModel = hiltViewModel()) {
             onDismiss = vm::dismiss,
             titleRes = R.string.credit_pick_title,
             rowIcon = Icons.Filled.Paid,
+            footer = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable { vm.editCodes() }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        stringResource(R.string.credit_edit_codes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
         )
 
         is CreditState.Loading -> AlertDialog(
@@ -315,6 +379,11 @@ fun CreditBadgeHost(vm: CreditViewModel = hiltViewModel()) {
             confirmButton = {
                 TextButton(onClick = vm::dismiss) { Text(stringResource(R.string.action_cancel)) }
             },
+            dismissButton = {
+                TextButton(onClick = vm::editCodes) {
+                    Text(stringResource(R.string.credit_edit_codes))
+                }
+            },
         )
 
         CreditState.Idle -> Unit
@@ -325,10 +394,16 @@ fun CreditBadgeHost(vm: CreditViewModel = hiltViewModel()) {
 @Composable
 private fun SetupDialog(
     sims: List<CreditSim>,
+    title: String,
     onSave: (Map<Int, String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var codes by remember(sims) { mutableStateOf(emptyMap<Int, String>()) }
+    // Pré-rempli avec les codes existants : en édition, on ne retape que ce qui change.
+    var codes by remember(sims) {
+        mutableStateOf(
+            sims.mapNotNull { sim -> sim.code?.let { code -> sim.line.subscriptionId to code } }.toMap(),
+        )
+    }
     val scheme = MaterialTheme.colorScheme
     val valid = sims.all { sim -> (codes[sim.line.subscriptionId] ?: "").trim().isNotBlank() }
 
@@ -338,7 +413,7 @@ private fun SetupDialog(
         containerColor = scheme.surfaceContainer,
         title = {
             Text(
-                stringResource(R.string.credit_setup_title),
+                title,
                 style = MaterialTheme.typography.titleLarge,
             )
         },

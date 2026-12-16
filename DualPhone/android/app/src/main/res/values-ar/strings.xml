@@ -654,4 +654,6 @@
     <string name="credit_no_title">لا رد من الشبكة</string>
     <string name="credit_sms_body">لم يتم استلام رد USSD. بعض المشغّلين (مثل موبيليس في الجزائر) يرسلون الرصيد عبر رسالة نصية — انتظر وصول رسالة. وإلا تحقق من الرمز المحفوظ.</string>
     <string name="credit_sent_system">تم إرسال الرمز — سيظهر الرد على الشاشة</string>
+    <string name="credit_edit_title">تعديل رموز USSD</string>
+    <string name="credit_edit_codes">تعديل رموز USSD</string>
 </resources>
