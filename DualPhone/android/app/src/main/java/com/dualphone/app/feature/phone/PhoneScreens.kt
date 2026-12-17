@@ -37,10 +37,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dialpad
@@ -60,6 +62,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -111,6 +115,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dualphone.app.R
 import com.dualphone.app.core.callerid.CallerResolution
+import com.dualphone.app.ui.assistant.AiSparkIcon
+import com.dualphone.app.ui.assistant.AssistantDialog
+import com.dualphone.app.ui.assistant.AssistantPanel
 import com.dualphone.app.core.common.CallGroup
 import com.dualphone.app.core.common.CallKind
 import com.dualphone.app.core.common.CallerBadge
@@ -162,7 +169,7 @@ private enum class PhoneTab(val label: Int, val icon: androidx.compose.ui.graphi
     Favorites(R.string.nav_favorites, Icons.Filled.Star),
     Recents(R.string.nav_recents, Icons.Filled.History),
     Contacts(R.string.nav_contacts, Icons.Filled.Person),
-    Keypad(R.string.nav_keypad, Icons.Filled.Dialpad),
+    Assistant(R.string.nav_assistant, Icons.Filled.AutoAwesome),
 }
 
 @Composable
@@ -327,19 +334,21 @@ private fun PhoneHome(
     var tab by rememberSaveable {
         mutableIntStateOf(
             if (initialNumber.isNullOrBlank() && !openKeypad) PhoneTab.Recents.ordinal
-            else PhoneTab.Keypad.ordinal,
+            else PhoneTab.Recents.ordinal,
         )
     }
+    // Le pavé devient une feuille modale : l'onglet 4 est l'assistant vocal.
+    var showKeypad by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(requestId) {
         if (requestId > 0) {
             if (!initialNumber.isNullOrBlank()) {
                 val number = PhoneNumbers.sanitizeDialInput(initialNumber)
                 dial.setDigits(number)
-                tab = PhoneTab.Keypad.ordinal
+                showKeypad = true
                 if (placeImmediately) dial.place(number)
             } else if (openKeypad) {
                 dial.clear()
-                tab = PhoneTab.Keypad.ordinal
+                showKeypad = true
             }
         }
     }
@@ -420,7 +429,7 @@ private fun PhoneHome(
                 }
                 PhoneTab.Recents -> if (!recentsSelecting) {
                     FloatingActionButton(
-                        onClick = { tab = PhoneTab.Keypad.ordinal },
+                        onClick = { showKeypad = true },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
@@ -444,7 +453,11 @@ private fun PhoneHome(
                             NavigationBarItem(
                                 selected = tab == index,
                                 onClick = { tab = index },
-                                icon = { Icon(item.icon, null) },
+                                icon = {
+                                    // Étincelle IA signature pour l'onglet Assistant.
+                                    if (item == PhoneTab.Assistant) AiSparkIcon(size = 24.dp)
+                                    else Icon(item.icon, null)
+                                },
                                 label = {
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -505,10 +518,26 @@ private fun PhoneHome(
                     onOpen = { nav.navigate("contact/$it") },
                     onCreate = { nav.navigate("edit/new") },
                 )
-                PhoneTab.Keypad -> DialpadBody(dial, onCreate = { number ->
-                    nav.navigate("edit/new?phone=${android.net.Uri.encode(number)}")
+                PhoneTab.Assistant -> AssistantPanel(onClose = {
+                    // Quitter le chat : on sort de la page Assistant.
+                    tab = PhoneTab.Recents.ordinal
                 })
             }
+        }
+    }
+
+    // Pavé numériique en feuille modale (l'ancien onglet Keypad).
+    if (showKeypad) {
+        ModalBottomSheet(
+            onDismissRequest = { showKeypad = false },
+            // Ouverture directe en pleine hauteur : les touches du pavé sont
+            // visibles dès l'apparition de la feuille, sans geste de traction.
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            DialpadBody(dial, onCreate = { number ->
+                showKeypad = false
+                nav.navigate("edit/new?phone=${android.net.Uri.encode(number)}")
+            })
         }
     }
 }
@@ -516,6 +545,8 @@ private fun PhoneHome(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ContactsHome(nav: NavHostController, pickMode: Boolean, onPickContact: (Long) -> Unit) {
+    // Écran Contacts du lanceur : accès assistant via l'étincelle IA, en miroir du bouton « + ».
+    var showAssistant by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -548,7 +579,23 @@ private fun ContactsHome(nav: NavHostController, pickMode: Boolean, onPickContac
                 onCreate = { nav.navigate("edit/new") },
                 onPickContact = if (pickMode) onPickContact else null,
             )
+            // Étincelle IA en bas à gauche, symétrique du FAB « + » en bas à droite.
+            if (!pickMode) {
+                FloatingActionButton(
+                    onClick = { showAssistant = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = 16.dp),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    AiSparkIcon(size = 24.dp)
+                }
+            }
         }
+    }
+    if (showAssistant) {
+        AssistantDialog(onDismiss = { showAssistant = false })
     }
 }
 
@@ -557,6 +604,7 @@ private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
     val digits by vm.digits.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val sims by vm.sims.collectAsStateWithLifecycle()
+    val imei by vm.imei.collectAsStateWithLifecycle()
     val view = LocalView.current
     val shell: ShellViewModel = hiltViewModel()
     val prefs by shell.preferences.collectAsStateWithLifecycle()
@@ -605,6 +653,22 @@ private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.horizontalScroll(numberScroll),
+                    )
+                }
+            }
+            // Croix d'effacement : vide le numéro d'un geste pour en composer un autre.
+            if (digits.isNotBlank()) {
+                IconButton(
+                    onClick = { tap(); vm.clear() },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(34.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Cancel,
+                        contentDescription = stringResource(R.string.cd_clear_number),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -890,6 +954,54 @@ private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
                 }
             }
         }
+    }
+    // *#06# : code appareil — l'IMEI s'affiche ici, sans SIM ni compte Telecom.
+    imei?.let { info ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissImei() },
+            title = { Text(stringResource(R.string.imei_title)) },
+            text = {
+                if (info.guidance) {
+                    Text(stringResource(R.string.imei_hidden_hint))
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        info.values.forEachIndexed { index, value ->
+                            Column {
+                                Text(
+                                    "IMEI ${index + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    ltrSafe(value),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (info.guidance) {
+                    TextButton(onClick = {
+                        vm.dismissImei()
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    }) {
+                        Text(stringResource(R.string.action_open_settings))
+                    }
+                } else {
+                    TextButton(onClick = { vm.dismissImei() }) {
+                        Text(stringResource(R.string.action_done))
+                    }
+                }
+            },
+        )
     }
     SimPickerHost(askSim = vm.askSim, onPick = vm::placeWithSim)
 }

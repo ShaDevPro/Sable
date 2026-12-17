@@ -125,6 +125,13 @@ object PhoneNumbers {
         return s.length >= 2 && (s.startsWith("*") || s.startsWith("#")) && s.contains("#")
     }
 
+    /**
+     * Codes appareil exécutés localement par le téléphone, sans réseau ni SIM :
+     * *#06# affiche l'IMEI. À traiter directement dans l'app, jamais via le
+     * sélecteur de compte d'appel.
+     */
+    fun isImeiCode(raw: String?): Boolean = sanitizeDialInput(raw.orEmpty()) == "*#06#"
+
     fun sanitizeDialInput(raw: String): String =
         raw.filter { it.isDigit() || it == '+' || it == '*' || it == '#' || it == ',' || it == ';' }
             .let { value ->

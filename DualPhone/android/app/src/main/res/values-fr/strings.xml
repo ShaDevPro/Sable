@@ -35,6 +35,9 @@
     <string name="action_open_settings">Ouvrir les réglages</string>
     <string name="action_done">Terminé</string>
     <string name="cd_delete_digit">Effacer un chiffre</string>
+    <string name="cd_clear_number">Effacer le numéro</string>
+    <string name="imei_title">IMEI</string>
+    <string name="imei_hidden_hint">Ce téléphone masque l\'IMEI aux applications (restriction Android 10+). Pour le lire : composez *#06# depuis l\'application Téléphone du système, ou ouvrez Réglages → À propos de l\'appareil → État.</string>
     <string name="cd_avatar">Photo du contact</string>
     <string name="photo_hint">Toucher pour choisir ou remplacer la photo du contact.</string>
     <string name="dial_suggestions">Suggestions</string>
@@ -329,6 +332,8 @@
     <string name="onb_sim_mono">Une seule SIM active. Les commandes double SIM restent masquées.</string>
     <string name="onb_sim_none">Aucune SIM active, ou l’autorisation Téléphone manque.</string>
     <string name="onb_role_title">Application Téléphone</string>
+    <string name="onb_ai_title">Votre assistant vocal IA</string>
+    <string name="onb_ai_body">Demandez à la voix : appelez un contact, consultez votre crédit, envoyez un SMS via Sable, cherchez le numéro d\'un commerce sur internet. Un widget sur l\'écran d\'accueil ouvre l\'assistant, et la popup se referme seule dès que l\'action part.</string>
     <string name="onb_role_body">Android ne donne l’écran d’appel, la réponse, le refus et le choix SIM fiable qu’à l’application Téléphone par défaut. DUALPHONE utilise l’écran officiel du rôle. Vous pouvez passer.</string>
     <string name="onb_done">Commencer</string>
     <string name="onb_greeting">Configurons votre téléphone</string>
@@ -336,6 +341,9 @@
     <string name="widget_favorites_label">Contacts favoris</string>
     <string name="widget_description">Appeler un favori</string>
     <string name="widget_empty">Aucun favori</string>
+    <string name="widget_assistant_label">Assistant IA</string>
+    <string name="widget_assistant_description">Parlez à l\'assistant vocal IA sans ouvrir d\'application : appels, SMS, contacts, recherche internet.</string>
+    <string name="widget_assistant_hint">Touchez pour parler</string>
     <string name="notif_channel_calls">Appels</string>
     <string name="notif_channel_ongoing">Appel en cours</string>
     <string name="notif_channel_missed">Appels manqués</string>
@@ -652,4 +660,31 @@
     <string name="credit_sent_system">Code envoyé — la réponse s\'affichera à l\'écran</string>
     <string name="credit_edit_title">Modifier les codes USSD</string>
     <string name="credit_edit_codes">Modifier les codes USSD</string>
+
+    <!-- Assistant vocal -->
+    <string name="nav_assistant">Assistant</string>
+    <string name="ai_popup_title">Assistant</string>
+    <string name="ai_state_listening">Je vous écoute…</string>
+    <string name="ai_state_thinking">Réflexion…</string>
+    <string name="ai_state_speaking">Je réponds…</string>
+    <string name="ai_error">L\'assistant a rencontré un problème : %1$s</string>
+    <string name="ai_dismiss">Fermer</string>
+    <string name="ai_confirm_call">Appeler %1$s</string>
+    <string name="ai_confirm_block">Bloquer le numéro %1$s</string>
+    <string name="ai_confirm_credit">Consulter le crédit de %1$s (USSD, possiblement payant)</string>
+    <string name="ai_confirm_other">Exécuter : %1$s</string>
+    <string name="ai_confirm_approve">Confirmer</string>
+    <string name="ai_confirm_deny">Refuser</string>
+    <string name="ai_arabic_voice_title">Voix en arabe</string>
+    <string name="ai_arabic_voice_message">La voix de l\'assistant ne prend pas encore en charge l\'arabe — son moteur de synthèse rejette le script arabe. La réponse s\'affiche en texte.</string>
+    <string name="ai_arabic_voice_ok">Compris</string>
+    <string name="ai_settings_title">Réglages de l\'assistant</string>
+    <string name="ai_settings_kill">Désactiver l\'assistant</string>
+    <string name="ai_settings_key_label">Clé Cartesia personnelle (optionnelle — l\'app appelle alors le service vocal directement, sans quota)</string>
+    <string name="ai_settings_key_save">Enregistrer</string>
+    <string name="ai_settings_journal">Journal des actions de l\'assistant</string>
+    <string name="ai_journal_empty">Aucune action enregistrée pour le moment.</string>
+    <string name="ai_speech_failed">Je ne vous ai pas entendu — je réécoute.</string>
+    <string name="ai_voice_hint">Parlez naturellement — je vous écoute en continu. Chaque échange reste dans l\'historique.</string>
+    <string name="ai_mic_permission">Autoriser le micro</string>
 </resources>

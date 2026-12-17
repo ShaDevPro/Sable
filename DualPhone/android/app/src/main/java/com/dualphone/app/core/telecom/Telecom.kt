@@ -37,6 +37,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 interface CallLogSource {
     fun observe(): Flow<Resource<List<CallEntry>>>
@@ -62,6 +65,21 @@ interface TelecomGateway {
     fun screeningRoleIntent(): Intent?
     fun placeCall(number: String, subscriptionId: Int?): PlaceCallResult
     fun sendServiceCode(code: String, subscriptionId: Int?): ServiceCodeResult
+    /** IMEI de l'appareil, un par emplacement ; vide si la permission manque. Aucune SIM requise. */
+    fun imeiNumbers(): List<String>
+
+    /**
+     * Exécute un numéro OU un code USSD/MMI sur le compte donné. Les codes partent
+     * toujours avec un compte explicite (le composeur système n'est jamais sollicité) :
+     * c'est la voie qui fonctionne de façon fiable sur les appareils bi-SIM.
+     */
+    fun dial(number: String, subscriptionId: Int?): PlaceCallResult
+
+    /**
+     * API USSD officielle (TelephonyManager.sendUssdRequest) : exécute le code
+     * localement et renvoie la réponse. null si indisponible ou échec.
+     */
+    suspend fun ussdRequest(code: String, subscriptionId: Int?): String?
     fun voiceMailNumber(subscriptionId: Int?): String?
     fun silenceRinger()
     fun handoffCall(number: String): Intent
@@ -244,6 +262,10 @@ class AndroidTelecomGateway @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : TelecomGateway {
 
+    private companion object {
+        const val TAG = "DualPhoneTelecom"
+    }
+
     private val telecom: TelecomManager?
         get() = context.getSystemService(TelecomManager::class.java)
 
@@ -388,6 +410,129 @@ class AndroidTelecomGateway @Inject constructor(
         } catch (_: Exception) {
             ServiceCodeResult.Failed
         }
+    }
+
+    /**
+     * IMEI par emplacement, lu localement dans TelephonyManager : aucun appel,
+     * aucune SIM et aucun compte Telecom ne sont nécessaires (*#06#).
+     * Android 10+ verrouille getImei pour les apps tierces (même composeur par
+     * défaut) : chaque tentative est journalisée pour diagnostiquer l'appareil.
+     */
+    override fun imeiNumbers(): List<String> {
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return emptyList()
+        if (!context.granted(Manifest.permission.READ_PHONE_STATE)) {
+            Log.d(TAG, "imei: READ_PHONE_STATE absent")
+            return emptyList()
+        }
+        val out = mutableListOf<String>()
+        try {
+            val slots = if (Build.VERSION.SDK_INT >= 30) tm.activeModemCount else tm.phoneCount
+            for (slot in 0 until slots) {
+                try {
+                    val imei = if (Build.VERSION.SDK_INT >= 26) tm.getImei(slot) else @Suppress("DEPRECATION") tm.getDeviceId(slot)
+                    Log.d(TAG, "imei slot=$slot -> ${if (imei.isNullOrBlank()) "indisponible" else "ok"}")
+                    if (!imei.isNullOrBlank()) out.add(imei)
+                } catch (error: Exception) {
+                    Log.d(TAG, "imei slot=$slot refus=${error.javaClass.simpleName}")
+                }
+            }
+        } catch (error: Exception) {
+            Log.d(TAG, "imei slots refus=${error.javaClass.simpleName}")
+        }
+        if (out.isEmpty()) {
+            // Dernier recours : propriétés système Qualcomm (souvent vides, jamais bloquant).
+            for (key in listOf("ril.gsm.imei", "gsm.imei", "persist.radio.imei", "ril.imei1")) {
+                val value = systemProperty(key)
+                Log.d(TAG, "imei prop=$key -> ${if (value.isNullOrBlank()) "vide" else "présente"}")
+                if (!value.isNullOrBlank()) {
+                    out.addAll(
+                        value.split(",").map { it.trim() }.filter { it.length >= 14 },
+                    )
+                    break
+                }
+            }
+        }
+        return out.distinct()
+    }
+
+    private fun systemProperty(key: String): String? = try {
+        val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+        get.invoke(null, key) as? String
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * Les codes USSD/MMI partent via sendServiceCode (compte explicite obligatoire,
+     * exécution directe par le framework) ; les numéros normaux via placeCall.
+     */
+    override fun dial(number: String, subscriptionId: Int?): PlaceCallResult =
+        if (PhoneNumbers.isMmiCode(number)) {
+            when (sendServiceCode(number, subscriptionId)) {
+                ServiceCodeResult.Placed -> PlaceCallResult.Placed
+                ServiceCodeResult.PermissionRequired -> PlaceCallResult.PermissionRequired
+                ServiceCodeResult.Failed -> PlaceCallResult.Failed("MMI_CODE")
+            }
+        } else placeCall(number, subscriptionId)
+
+    /**
+     * API USSD officielle : le code est traité localement par la téléphonie et la
+     * réponse revient dans l'app (aucun appel Telecom, aucune sélection de SIM).
+     * Tentatives successives : abonnement actif, puis gestionnaire par défaut.
+     * Chaque échec (avec son code système) est journalisé pour le diagnostic.
+     */
+    override suspend fun ussdRequest(code: String, subscriptionId: Int?): String? {
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return null
+        if (!context.granted(Manifest.permission.CALL_PHONE)) {
+            Log.d(TAG, "ussd: CALL_PHONE absent")
+            return null
+        }
+        val attempts = try {
+            buildList {
+                if (subscriptionId != null && Build.VERSION.SDK_INT >= 24) {
+                    add("sub$subscriptionId" to tm.createForSubscriptionId(subscriptionId))
+                }
+                add("default" to tm)
+            }
+        } catch (error: Exception) {
+            Log.d(TAG, "ussd: createForSubscriptionId refus=${error.javaClass.simpleName}")
+            listOf("default" to tm)
+        }
+        for ((label, scoped) in attempts) {
+            val response = try {
+                withTimeoutOrNull(9_000L) {
+                    suspendCancellableCoroutine<String?> { cont ->
+                        fun resumeOnce(value: String?) {
+                            if (cont.isActive) cont.resume(value)
+                        }
+                        try {
+                            val callback = object : TelephonyManager.UssdResponseCallback() {
+                                override fun onReceiveUssdResponse(tm: TelephonyManager, request: String?, response: CharSequence?) {
+                                    resumeOnce(response?.toString())
+                                }
+
+                                override fun onReceiveUssdResponseFailed(tm: TelephonyManager, request: String?, failureCode: Int) {
+                                    Log.d(TAG, "ussd[$label] code=$code échec système=$failureCode")
+                                    resumeOnce(null)
+                                }
+                            }
+                            scoped.sendUssdRequest(code, callback, Handler(Looper.getMainLooper()))
+                        } catch (error: SecurityException) {
+                            Log.d(TAG, "ussd[$label] refus=SecurityException")
+                            resumeOnce(null)
+                        } catch (error: Exception) {
+                            Log.d(TAG, "ussd[$label] refus=${error.javaClass.simpleName}")
+                            resumeOnce(null)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            Log.d(TAG, "ussd[$label] réponse=${if (response.isNullOrBlank()) "vide" else "reçue"}")
+            if (!response.isNullOrBlank()) return response
+        }
+        return null
     }
 
     override fun voiceMailNumber(subscriptionId: Int?): String? {

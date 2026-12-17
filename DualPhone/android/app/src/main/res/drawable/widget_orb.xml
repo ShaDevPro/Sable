@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sphère IA : halo émeraude, cœur dégradé clair → vert profond. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="26dp"
+                android:startColor="#5934D399"
+                android:endColor="#0034D399" />
+        </shape>
+    </item>
+    <item
+        android:bottom="7dp"
+        android:left="7dp"
+        android:right="7dp"
+        android:top="7dp">
+        <shape android:shape="oval">
+            <gradient
+                android:angle="315"
+                android:startColor="#A7F3D0"
+                android:centerColor="#34D399"
+                android:endColor="#059669" />
+        </shape>
+    </item>
+</layer-list>

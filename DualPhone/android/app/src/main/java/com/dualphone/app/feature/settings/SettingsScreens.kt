@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
@@ -149,7 +150,7 @@ fun OnboardingScreen(shell: ShellViewModel = hiltViewModel(), telecom: com.dualp
     val sims by vm.sims.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(0) }
-    val totalSteps = 9
+    val totalSteps = 10
 
     // Re-vérifie les autorisations dès que l'écran reprend le focus (retour du dialogue système).
     var permTick by remember { mutableIntStateOf(0) }
@@ -252,6 +253,9 @@ fun OnboardingScreen(shell: ShellViewModel = hiltViewModel(), telecom: com.dualp
                             else -> stringResource(R.string.onb_sim_none)
                         },
                     )
+                }
+                8 -> OnbStepCard {
+                    OnbHeading(Icons.Filled.AutoAwesome, Color(0xFF6A1B9A), stringResource(R.string.onb_ai_title), stringResource(R.string.onb_ai_body))
                 }
                 else -> OnbStepCard {
                     OnbHeading(Icons.Filled.Shield, Color(0xFF6A1B9A), stringResource(R.string.onb_role_title), stringResource(R.string.onb_role_body))

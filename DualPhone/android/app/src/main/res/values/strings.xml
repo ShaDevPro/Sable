@@ -35,6 +35,9 @@
     <string name="action_open_settings">Open settings</string>
     <string name="action_done">Done</string>
     <string name="cd_delete_digit">Delete digit</string>
+    <string name="cd_clear_number">Clear number</string>
+    <string name="imei_title">IMEI</string>
+    <string name="imei_hidden_hint">This phone hides the IMEI from apps (Android 10+ restriction). To read it: dial *#06# in the system phone app, or open Settings → About device → Status.</string>
     <string name="cd_avatar">Contact photo</string>
     <string name="photo_hint">Tap to choose or replace this contact’s photo.</string>
     <string name="dial_suggestions">Suggestions</string>
@@ -329,6 +332,8 @@
     <string name="onb_sim_mono">One active SIM. Dual SIM controls stay hidden.</string>
     <string name="onb_sim_none">No active SIM detected, or phone permission is missing.</string>
     <string name="onb_role_title">Default Phone app</string>
+    <string name="onb_ai_title">Your AI voice assistant</string>
+    <string name="onb_ai_body">Just ask out loud: call a contact, check your credit, send an SMS through Sable, search a business number online. A home-screen widget opens the assistant, and the popup closes by itself as soon as the action starts.</string>
     <string name="onb_role_body">Android only gives incoming-call UI, answer, reject and reliable SIM selection to the default Phone app. DUALPHONE asks with the official role screen. You can skip this.</string>
     <string name="onb_done">Start</string>
     <string name="onb_greeting">Let\'s set up your phone</string>
@@ -336,6 +341,9 @@
     <string name="widget_favorites_label">Favorite contacts</string>
     <string name="widget_description">Call a favorite</string>
     <string name="widget_empty">No favorites</string>
+    <string name="widget_assistant_label">AI Assistant</string>
+    <string name="widget_assistant_description">Talk to the AI voice assistant without opening any app: calls, SMS, contacts, web lookups.</string>
+    <string name="widget_assistant_hint">Tap to talk</string>
     <string name="notif_channel_calls">Calls</string>
     <string name="notif_channel_ongoing">Ongoing call</string>
     <string name="notif_channel_missed">Missed calls</string>
@@ -652,4 +660,31 @@
     <string name="credit_sent_system">Code sent — the response will appear on screen</string>
     <string name="credit_edit_title">Edit USSD codes</string>
     <string name="credit_edit_codes">Edit USSD codes</string>
+
+    <!-- Voice assistant -->
+    <string name="nav_assistant">Assistant</string>
+    <string name="ai_popup_title">Assistant</string>
+    <string name="ai_state_listening">I\'m listening…</string>
+    <string name="ai_state_thinking">Thinking…</string>
+    <string name="ai_state_speaking">Speaking…</string>
+    <string name="ai_error">The assistant hit a problem: %1$s</string>
+    <string name="ai_dismiss">Close</string>
+    <string name="ai_confirm_call">Call %1$s</string>
+    <string name="ai_confirm_block">Block the number %1$s</string>
+    <string name="ai_confirm_credit">Consult the credit of %1$s (USSD, may be charged)</string>
+    <string name="ai_confirm_other">Execute: %1$s</string>
+    <string name="ai_confirm_approve">Confirm</string>
+    <string name="ai_confirm_deny">Deny</string>
+    <string name="ai_arabic_voice_title">Arabic voice</string>
+    <string name="ai_arabic_voice_message">The assistant\'s voice does not support Arabic yet — its synthesis engine rejects the Arabic script. The reply is displayed as text.</string>
+    <string name="ai_arabic_voice_ok">Got it</string>
+    <string name="ai_settings_title">Assistant settings</string>
+    <string name="ai_settings_kill">Disable assistant</string>
+    <string name="ai_settings_key_label">Personal Cartesia key (optional — the app then calls the voice service directly, without quota)</string>
+    <string name="ai_settings_key_save">Save</string>
+    <string name="ai_settings_journal">Assistant action log</string>
+    <string name="ai_journal_empty">No action recorded yet.</string>
+    <string name="ai_speech_failed">I didn\'t catch that — I\'m listening again.</string>
+    <string name="ai_voice_hint">Speak naturally — I\'m listening continuously. Every exchange is kept in the history.</string>
+    <string name="ai_mic_permission">Allow the microphone</string>
 </resources>

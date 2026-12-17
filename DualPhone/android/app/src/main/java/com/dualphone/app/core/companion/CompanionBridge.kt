@@ -290,4 +290,30 @@ object CompanionBridge {
         AppLanguage.EN -> "en"
         AppLanguage.AR -> "ar"
     }
+
+    private val AGENT_URI: Uri by lazy { Uri.parse("content://$AUTHORITY/agent") }
+    private const val KEY_TOOL = "tool"
+    private const val KEY_ARGS = "args"
+    private const val KEY_JSON = "json"
+
+    /**
+     * Exécute un outil de l'assistant Sable via le provider signature
+     * (SMS : envoi, lecture, recherche). Null = Sable indisponible ou
+     * réponse refusée — l'appelant renvoie une erreur explicite au cerveau.
+     */
+    suspend fun runSableTool(context: Context, tool: String, argsJson: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val result = context.contentResolver.call(
+                    AGENT_URI,
+                    "run_agent_tool",
+                    null,
+                    Bundle().apply {
+                        putString(KEY_TOOL, tool)
+                        putString(KEY_ARGS, argsJson)
+                    },
+                )
+                if (result?.getBoolean(KEY_OK) == true) result.getString(KEY_JSON) else null
+            }.getOrNull()
+        }
 }

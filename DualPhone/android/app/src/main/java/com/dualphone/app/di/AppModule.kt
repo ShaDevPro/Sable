@@ -78,4 +78,54 @@ object AppModule {
     @Provides @Singleton fun session(impl: InCallHub): InCallSession = impl
     @Provides @Singleton fun night(impl: AndroidAppearance): NightModeApplier = impl
     @Provides @Singleton fun locales(impl: AndroidAppearance): LocaleApplier = impl
+
+    // ----- Assistant vocal (mémoire + voix + cerveau + outils téléphone) -----
+
+    @Provides @Singleton
+    fun agentDatabase(@ApplicationContext context: Context) = com.dualphone.app.agent.AgentDatabase.create(context)
+
+    @Provides @Singleton
+    fun agentPrefs(@ApplicationContext context: Context) = com.dualphone.app.agent.AgentPrefsStore(context)
+
+    @Provides @Singleton
+    fun agentClient() = com.dualphone.app.agent.AgentClient()
+
+    @Provides @Singleton
+    fun agentScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Provides @Singleton
+    fun agentTools(
+        @ApplicationContext context: Context,
+        gateway: TelecomGateway,
+        callLog: CallLogSource,
+        directory: ContactDirectory,
+        blocks: BlockDirectory,
+        carriers: com.dualphone.app.core.prefs.CarrierServiceStore,
+        agentDb: com.dualphone.app.agent.AgentDatabase,
+    ) = com.dualphone.app.agent.AgentTools(
+        context = context,
+        gateway = gateway,
+        callLog = callLog,
+        contacts = directory,
+        blocks = blocks,
+        carriers = carriers,
+        agentDb = agentDb,
+    )
+
+    @Provides @Singleton
+    fun agentSession(
+        @ApplicationContext context: Context,
+        agentDb: com.dualphone.app.agent.AgentDatabase,
+        prefs: com.dualphone.app.agent.AgentPrefsStore,
+        tools: com.dualphone.app.agent.AgentTools,
+        client: com.dualphone.app.agent.AgentClient,
+        scope: CoroutineScope,
+    ) = com.dualphone.app.agent.AgentSession(
+        context = context,
+        agentDb = agentDb,
+        prefs = prefs,
+        tools = tools,
+        client = client,
+        scope = scope,
+    )
 }

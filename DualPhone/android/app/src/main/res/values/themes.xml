@@ -10,4 +10,14 @@
         <item name="colorAccent">@color/ink</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
+
+    <!-- Overlay assistant (widget) : fenêtre translucide posée sur l'écran d'accueil. -->
+    <style name="Theme.DualPhone.AssistantOverlay">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
 </resources>

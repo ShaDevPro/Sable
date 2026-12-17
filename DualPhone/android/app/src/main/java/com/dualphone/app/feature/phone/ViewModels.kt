@@ -89,6 +89,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -181,6 +182,9 @@ class ShellViewModel @Inject constructor(
     fun finishSplash() = viewModelScope.launch { prefs.setSplashSeen(true) }
 }
 
+/** Contenu du dialogue IMEI : identifiants trouvés, ou aide quand le système les masque. */
+data class ImeiUi(val values: List<String>, val guidance: Boolean)
+
 @HiltViewModel
 class DialpadViewModel @Inject constructor(
     saved: SavedStateHandle,
@@ -203,6 +207,13 @@ class DialpadViewModel @Inject constructor(
     val askSim = _askSim.asSharedFlow()
     private val _handoff = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val handoff = _handoff.asSharedFlow()
+
+    /** IMEI à afficher pour le code *#06# ; null = aucun dialogue. */
+    private val _imei = MutableStateFlow<ImeiUi?>(null)
+    val imei: StateFlow<ImeiUi?> = _imei.asStateFlow()
+    fun dismissImei() {
+        _imei.value = null
+    }
 
     fun onKey(value: String) = update(DialAction.Key(value))
     fun backspace() = update(DialAction.Backspace)
@@ -242,26 +253,39 @@ class DialpadViewModel @Inject constructor(
                 report(telecom.placeCall(number, null))
                 return@launch
             }
-            if (PhoneNumbers.isMmiCode(number)) {
-                // *#06#, *123#… : exécutés directement par le framework téléphonie,
-                // sans sélection de SIM (même comportement que le composeur système).
-                report(telecom.placeCall(number, null))
+            if (PhoneNumbers.isImeiCode(number)) {
+                // *#06# : code appareil, exécuté localement — aucune SIM à choisir.
+                val imeis = telecom.imeiNumbers()
+                when {
+                    imeis.isNotEmpty() -> _imei.value = ImeiUi(imeis, guidance = false)
+                    else -> {
+                        // getImei masqué par le système : l'API USSD officielle exécute
+                        // le code, mais ColorOS renvoie un accusé sans identifiant.
+                        // Seule une vraie suite de chiffres fait foi.
+                        val subId = telecom.simLines().firstOrNull { it.active }?.subscriptionId
+                        val response = telecom.ussdRequest(number, subId)
+                        val found = Regex("\\d{10,}").findAll(response.orEmpty()).map { it.value }.toList()
+                        _imei.value = if (found.isNotEmpty()) ImeiUi(found, guidance = false) else ImeiUi(emptyList(), guidance = true)
+                    }
+                }
                 return@launch
             }
             val contactPreferred = contactId?.let { simsStore.get(it) }
             val global = prefs.preferences.first().preferredSubscriptionId
             val active = telecom.simLines().filter { it.active }
+            // Numéros ET codes USSD : même plan de SIM. Le code part sur un compte
+            // explicite — le sélecteur système n'apparaît jamais.
             when (val plan = planSim(active, global, contactPreferred)) {
-                is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
+                is SimChoicePlan.Use -> report(telecom.dial(number, plan.subscriptionId))
                 SimChoicePlan.Ask -> _askSim.emit(number to active)
-                SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+                SimChoicePlan.DeviceDefault -> report(telecom.dial(number, null))
                 SimChoicePlan.PreferredUnavailable -> _askSim.emit(number to active)
             }
         }
     }
 
     fun placeWithSim(number: String, subscriptionId: Int) {
-        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+        viewModelScope.launch { report(telecom.dial(number, subscriptionId)) }
     }
 
     private suspend fun report(result: PlaceCallResult) {
@@ -364,22 +388,22 @@ class RecentsViewModel @Inject constructor(
 
     fun call(number: String) {
         viewModelScope.launch {
-            if (PhoneNumbers.isEmergency(number) || PhoneNumbers.isMmiCode(number)) {
+            if (PhoneNumbers.isEmergency(number)) {
                 report(telecom.placeCall(number, null))
                 return@launch
             }
             val active = telecom.simLines().filter { it.active }
             val global = prefs.preferences.first().preferredSubscriptionId
             when (val plan = planSim(active, global, null)) {
-                is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
-                SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+                is SimChoicePlan.Use -> report(telecom.dial(number, plan.subscriptionId))
+                SimChoicePlan.DeviceDefault -> report(telecom.dial(number, null))
                 else -> _askSim.emit(number to active)
             }
         }
     }
 
     fun placeWithSim(number: String, subscriptionId: Int) {
-        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+        viewModelScope.launch { report(telecom.dial(number, subscriptionId)) }
     }
 
     private suspend fun report(result: PlaceCallResult) {
@@ -469,21 +493,21 @@ class FavoritesViewModel @Inject constructor(
     fun clear(slot: Int) = viewModelScope.launch { speed.clear(slot) }
 
     fun call(number: String) = viewModelScope.launch {
-        if (PhoneNumbers.isEmergency(number) || PhoneNumbers.isMmiCode(number)) {
+        if (PhoneNumbers.isEmergency(number)) {
             report(telecom.placeCall(number, null))
             return@launch
         }
         val active = telecom.simLines().filter { it.active }
         val global = prefs.preferences.first().preferredSubscriptionId
         when (val plan = planSim(active, global, null)) {
-            is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
-            SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+            is SimChoicePlan.Use -> report(telecom.dial(number, plan.subscriptionId))
+            SimChoicePlan.DeviceDefault -> report(telecom.dial(number, null))
             else -> _askSim.emit(number to active)
         }
     }
 
     fun placeWithSim(number: String, subscriptionId: Int) {
-        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+        viewModelScope.launch { report(telecom.dial(number, subscriptionId)) }
     }
 
     private suspend fun report(result: PlaceCallResult) {
@@ -694,7 +718,7 @@ class ContactDetailViewModel @Inject constructor(
         _messages.emit(UserMessage.BLOCKED)
     }
     fun call(number: String) = viewModelScope.launch {
-        if (PhoneNumbers.isEmergency(number) || PhoneNumbers.isMmiCode(number)) {
+        if (PhoneNumbers.isEmergency(number)) {
             report(telecom.placeCall(number, null))
             return@launch
         }
@@ -702,14 +726,14 @@ class ContactDetailViewModel @Inject constructor(
         val active = telecom.simLines().filter { it.active }
         val global = prefs.preferences.first().preferredSubscriptionId
         when (val plan = planSim(active, global, preferred)) {
-            is SimChoicePlan.Use -> report(telecom.placeCall(number, plan.subscriptionId))
-            SimChoicePlan.DeviceDefault -> report(telecom.placeCall(number, null))
+            is SimChoicePlan.Use -> report(telecom.dial(number, plan.subscriptionId))
+            SimChoicePlan.DeviceDefault -> report(telecom.dial(number, null))
             else -> _askSim.emit(number to active)
         }
     }
 
     fun placeWithSim(number: String, subscriptionId: Int) {
-        viewModelScope.launch { report(telecom.placeCall(number, subscriptionId)) }
+        viewModelScope.launch { report(telecom.dial(number, subscriptionId)) }
     }
 
     private suspend fun report(result: PlaceCallResult) {

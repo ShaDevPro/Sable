@@ -35,6 +35,9 @@
     <string name="action_open_settings">فتح الإعدادات</string>
     <string name="action_done">تم</string>
     <string name="cd_delete_digit">حذف رقم</string>
+    <string name="cd_clear_number">مسح الرقم</string>
+    <string name="imei_title">IMEI</string>
+    <string name="imei_hidden_hint">يخفي هذا الهاتف رقم IMEI عن التطبيقات (قيد Android 10+). لقراءته: اطلب *#06# من تطبيق الهاتف النظامي، أو افتح الإعدادات ← حول الجهاز ← الحالة.</string>
     <string name="cd_avatar">صورة جهة الاتصال</string>
     <string name="photo_hint">اضغط لاختيار صورة جهة الاتصال أو استبدالها.</string>
     <string name="dial_suggestions">اقتراحات</string>
@@ -329,6 +332,8 @@
     <string name="onb_sim_mono">شريحة واحدة نشطة. تبقى عناصر الشريحتين مخفية.</string>
     <string name="onb_sim_none">لم تُكتشف شريحة نشطة، أو إذن الهاتف ناقص.</string>
     <string name="onb_role_title">تطبيق الهاتف الافتراضي</string>
+    <string name="onb_ai_title">مساعدك الصوتي الذكي</string>
+    <string name="onb_ai_body">اطلب بصوتك: اتصل بجهة اتصال، تحقق من رصيدك، أرسل رسالة عبر سابل، ابحث عن رقم متجر على الإنترنت. أداة على الشاشة الرئيسية تفتح المساعد، وتُغلق النافذة نفسها بمجرد تنفيذ الطلب.</string>
     <string name="onb_role_body">يمنح أندرويد واجهة المكالمة الواردة والرد والرفض واختيار الشريحة الموثوق لتطبيق الهاتف الافتراضي فقط. يستخدم DUALPHONE شاشة الدور الرسمية. يمكنك التخطي.</string>
     <string name="onb_done">ابدأ</string>
     <string name="onb_greeting">لنُعِدّ هاتفك</string>
@@ -336,6 +341,9 @@
     <string name="widget_favorites_label">جهات الاتصال المفضلة</string>
     <string name="widget_description">اتصال بمفضلة</string>
     <string name="widget_empty">لا توجد مفضلات</string>
+    <string name="widget_assistant_label">المساعد الذكي</string>
+    <string name="widget_assistant_description">تحدث مع المساعد الصوتي الذكي دون فتح أي تطبيق: مكالمات، رسائل SMS، جهات الاتصال، بحث في الإنترنت.</string>
+    <string name="widget_assistant_hint">المس للتحدث</string>
     <string name="notif_channel_calls">المكالمات</string>
     <string name="notif_channel_ongoing">مكالمة جارية</string>
     <string name="notif_channel_missed">المكالمات الفائتة</string>
@@ -656,4 +664,31 @@
     <string name="credit_sent_system">تم إرسال الرمز — سيظهر الرد على الشاشة</string>
     <string name="credit_edit_title">تعديل رموز USSD</string>
     <string name="credit_edit_codes">تعديل رموز USSD</string>
+
+    <!-- المساعد الصوتي -->
+    <string name="nav_assistant">المساعد</string>
+    <string name="ai_popup_title">المساعد</string>
+    <string name="ai_state_listening">أستمع إليك…</string>
+    <string name="ai_state_thinking">جارٍ التفكير…</string>
+    <string name="ai_state_speaking">أتحدث…</string>
+    <string name="ai_error">واجه المساعد مشكلة: %1$s</string>
+    <string name="ai_dismiss">إغلاق</string>
+    <string name="ai_confirm_call">الاتصال بـ %1$s</string>
+    <string name="ai_confirm_block">حجب الرقم %1$s</string>
+    <string name="ai_confirm_credit">الاطلاع على رصيد %1$s (USSD، قد يكون مدفوعًا)</string>
+    <string name="ai_confirm_other">تنفيذ: %1$s</string>
+    <string name="ai_confirm_approve">تأكيد</string>
+    <string name="ai_confirm_deny">رفض</string>
+    <string name="ai_arabic_voice_title">الصوت بالعربية</string>
+    <string name="ai_arabic_voice_message">صوت المساعد لا يدعم العربية بعد — محرك التوليد الصوتي يرفض النص العربي. تُعرض الإجابة كتابيًا.</string>
+    <string name="ai_arabic_voice_ok">حسنًا</string>
+    <string name="ai_settings_title">إعدادات المساعد</string>
+    <string name="ai_settings_kill">تعطيل المساعد</string>
+    <string name="ai_settings_key_label">مفتاح Cartesia شخصي (اختياري — يستدعي التطبيق خدمة الصوت مباشرة دون حصة)</string>
+    <string name="ai_settings_key_save">حفظ</string>
+    <string name="ai_settings_journal">سجل إجراءات المساعد</string>
+    <string name="ai_journal_empty">لا توجد إجراءات مسجلة بعد.</string>
+    <string name="ai_speech_failed">لم أسمعك — أستمع مجددًا.</string>
+    <string name="ai_voice_hint">تحدّث بشكل طبيعي — أنا أستمع إليك باستمرار. يبقى كل حوار في السجل.</string>
+    <string name="ai_mic_permission">السماح بالميكروفون</string>
 </resources>
