@@ -3,10 +3,10 @@
     android:description="@string/widget_assistant_description"
     android:initialLayout="@layout/widget_assistant"
     android:minWidth="180dp"
-    android:minHeight="40dp"
+    android:minHeight="110dp"
     android:previewLayout="@layout/widget_assistant"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="1"
+    android:targetCellHeight="2"
     android:targetCellWidth="4"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

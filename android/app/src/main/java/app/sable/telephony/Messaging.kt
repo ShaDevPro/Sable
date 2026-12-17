@@ -58,7 +58,6 @@ import app.sable.domain.ReactionDetector
 import app.sable.domain.SmsDeliveryReceipt
 import app.sable.domain.smsDeliveryReceipt
 import app.sable.domain.smsDeliveryStatus
-import app.sable.widget.RecentWidget
 import com.example.android.mmslib.ContentType
 import com.example.android.mmslib.pdu.CharacterSets
 import com.example.android.mmslib.pdu.EncodedStringValue
@@ -1919,7 +1918,6 @@ class Messaging(
 
     private fun refreshChrome() {
         scope.launch {
-            runCatching { RecentWidget.updateAll(context) }
             val unreadCount = db.conversations().totalUnreadCount()
             val singleConversationId = db.conversations().unreadConversationIds().singleOrNull()
             notifier.updateUnreadBadge(unreadCount, singleConversationId)

@@ -7,4 +7,14 @@
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowBackground">@color/sable_window_background</item>
     </style>
+
+    <!-- Overlay du widget assistant : fenêtre translucide, jamais dans les récents. -->
+    <style name="Theme.Sable.AssistantOverlay">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
 </resources>

@@ -174,17 +174,32 @@
             android:name=".telephony.NotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Widget Sable Assistant IA : heure + météo + popup vocale sans ouvrir l'app. -->
         <receiver
-            android:name=".widget.RecentWidget"
+            android:name=".widget.AssistantWidgetProvider"
             android:exported="true"
-            android:label="@string/widget_title">
+            android:label="@string/widget_assistant_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info" />
+                android:resource="@xml/assistant_widget_info" />
         </receiver>
+
+        <!-- Overlay assistant (widget) : jamais dans les récents, fenêtre translucide. -->
+        <activity
+            android:name=".widget.AssistantWidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Sable.AssistantOverlay" />
+
+        <!-- Permission météo demandée depuis le widget : translucide, se ferme seule. -->
+        <activity
+            android:name=".widget.WeatherPermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Sable.AssistantOverlay" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
