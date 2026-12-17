@@ -560,7 +560,7 @@ interface RuleDao {
         RuleEntity::class,
         EngagementEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class SableDatabase : RoomDatabase() {
@@ -599,7 +599,30 @@ abstract class SableDatabase : RoomDatabase() {
                         "`title` TEXT NOT NULL, " +
                         "`dueAt` INTEGER NOT NULL, " +
                         "`createdAt` INTEGER NOT NULL, " +
-                        "`done` INTEGER NOT NULL DEFAULT 0)",
+                        "`done` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_engagements_dueAt` ON `engagements` (`dueAt`)")
+            }
+        }
+
+        /**
+         * La première version de la 3→4 créait `done` avec un DEFAULT SQL que
+         * Room n'attend pas (l'entité n'a pas de defaultValue) : la validation
+         * post-migration refusait la table et l'app crashait au démarrage.
+         * On recrée la table proprement.
+         */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `engagements`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `engagements` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`conversationId` INTEGER NOT NULL, " +
+                        "`address` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`dueAt` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`done` INTEGER NOT NULL)",
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_engagements_dueAt` ON `engagements` (`dueAt`)")
             }
@@ -607,7 +630,7 @@ abstract class SableDatabase : RoomDatabase() {
 
         fun create(context: Context): SableDatabase =
             Room.databaseBuilder(context, SableDatabase::class.java, "sable.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 // Plus de perte de données silencieuse sur montée de version : une migration manquante
                 // doit être écrite explicitement. Seule une rétrogradation (APK antérieur) reste destructive.
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
