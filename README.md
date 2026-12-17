@@ -20,8 +20,8 @@
 
 | App | Launcher Icon(s) | Package ID | Current Version | Module |
 | --- | --- | --- | --- | --- |
-| **Sable** | Messages | `app.sable` | `1.0.42` (`versionCode 43`) | [android/](android/) |
-| **DualPhone** | Phone & Contacts | `com.dualphone.app` | `1.0.36` (`versionCode 37`) | [DualPhone/android/](DualPhone/android/) |
+| **Sable** | Messages | `app.sable` | `1.0.49` (`versionCode 50`) | [android/](android/) |
+| **DualPhone** | Phone & Contacts | `com.dualphone.app` | `1.0.43` (`versionCode 44`) | [DualPhone/android/](DualPhone/android/) |
 
 > **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog`—no shadow databases, no remote account sync required.
 
