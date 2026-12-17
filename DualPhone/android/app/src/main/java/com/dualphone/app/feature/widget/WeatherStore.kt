@@ -1,11 +1,15 @@
 package com.dualphone.app.feature.widget
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Cache du widget : dernière météo complète affichée instantanément,
  * pendant que le rafraîchissement (toutes les 30 min, ou à la demande)
- * va chercher les données fraîches.
+ * va chercher les données fraîches. Conserve aussi les lieux choisis par
+ * l'utilisateur (multi-villes) : le lieu actif remplace la géoloc IP quand
+ * le service de localisation est coupé.
  */
 object WeatherStore {
 
@@ -20,46 +24,17 @@ object WeatherStore {
         val rainProb: Int?,
         val city: String?,
         val updatedAt: Long,
+        val forecast: List<WeatherClient.DailyPoint>,
     )
 
-    private const val FILE = "assistant_widget"
-
-    /**
-     * Ville choisie par l'utilisateur dans la recherche du widget : prime sur
-     * la géolocalisation IP quand le service de localisation est coupé, et
-     * sert de repli fiable quand aucun fix n'est disponible.
-     */
+    /** Lieu choisi par l'utilisateur dans la recherche du widget. */
     data class ManualPlace(
         val city: String,
         val latitude: Double,
         val longitude: Double,
     )
 
-    fun loadManual(context: Context): ManualPlace? {
-        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        val city = prefs.getString(KEY_MANUAL_CITY, null)?.trim().orEmpty()
-        if (city.isEmpty()) return null
-        val latitude = Double.fromBits(prefs.getLong(KEY_MANUAL_LAT, 0L))
-        val longitude = Double.fromBits(prefs.getLong(KEY_MANUAL_LON, 0L))
-        if (latitude == 0.0 && longitude == 0.0) return null
-        return ManualPlace(city, latitude, longitude)
-    }
-
-    fun saveManual(context: Context, place: ManualPlace) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putString(KEY_MANUAL_CITY, place.city)
-            .putLong(KEY_MANUAL_LAT, place.latitude.toRawBits())
-            .putLong(KEY_MANUAL_LON, place.longitude.toRawBits())
-            .apply()
-    }
-
-    fun clearManual(context: Context) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .remove(KEY_MANUAL_CITY)
-            .remove(KEY_MANUAL_LAT)
-            .remove(KEY_MANUAL_LON)
-            .apply()
-    }
+    private const val FILE = "assistant_widget"
 
     fun load(context: Context): Snapshot {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -74,6 +49,7 @@ object WeatherStore {
             rainProb = prefs.getInt(KEY_RAIN, Int.MIN_VALUE).takeIf { it in 0..100 },
             city = prefs.getString(KEY_CITY, null),
             updatedAt = prefs.getLong(KEY_UPDATED, 0L),
+            forecast = parseForecast(prefs.getString(KEY_FORECAST, null)),
         )
     }
 
@@ -89,7 +65,117 @@ object WeatherStore {
             if (snapshot.rainProb != null) putInt(KEY_RAIN, snapshot.rainProb) else remove(KEY_RAIN)
             if (snapshot.city != null) putString(KEY_CITY, snapshot.city) else remove(KEY_CITY)
             putLong(KEY_UPDATED, snapshot.updatedAt)
+            if (snapshot.forecast.isNotEmpty()) {
+                putString(KEY_FORECAST, encodeForecast(snapshot.forecast))
+            } else {
+                remove(KEY_FORECAST)
+            }
             apply()
+        }
+    }
+
+    private fun encodeForecast(points: List<WeatherClient.DailyPoint>): String {
+        val array = JSONArray()
+        points.forEach { point ->
+            array.put(
+                JSONObject()
+                    .put("d", point.dayEpoch)
+                    .put("c", point.code)
+                    .put("x", point.maxTemp)
+                    .put("n", point.minTemp),
+            )
+        }
+        return array.toString()
+    }
+
+    private fun parseForecast(raw: String?): List<WeatherClient.DailyPoint> {
+        raw ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                add(
+                    WeatherClient.DailyPoint(
+                        dayEpoch = item.optLong("d"),
+                        code = item.optInt("c"),
+                        maxTemp = item.optInt("x"),
+                        minTemp = item.optInt("n"),
+                    ),
+                )
+            }
+        }
+    }
+
+    /* ---------- Lieux enregistrés (multi-villes) ---------- */
+
+    fun loadPlaces(context: Context): List<ManualPlace> {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_PLACES, null) ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val name = item.optString("name").trim()
+                val lat = item.optDouble("lat", Double.NaN)
+                val lon = item.optDouble("lon", Double.NaN)
+                if (name.isEmpty() || lat.isNaN() || lon.isNaN()) continue
+                add(ManualPlace(name, lat, lon))
+            }
+        }
+    }
+
+    fun savePlaces(context: Context, places: List<ManualPlace>) {
+        val array = JSONArray()
+        places.forEach { place ->
+            array.put(
+                JSONObject()
+                    .put("name", place.city)
+                    .put("lat", place.latitude)
+                    .put("lon", place.longitude),
+            )
+        }
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PLACES, array.toString())
+            .apply()
+    }
+
+    fun setActivePlace(context: Context, index: Int) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_ACTIVE_PLACE, index)
+            .apply()
+    }
+
+    fun activePlaceIndex(context: Context): Int =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_ACTIVE_PLACE, -1)
+
+    /** Lieu actif, ou le premier enregistré si l'index a dérivé, sinon null. */
+    fun activePlace(context: Context): ManualPlace? {
+        val places = loadPlaces(context)
+        if (places.isEmpty()) return null
+        val index = activePlaceIndex(context)
+        return places.getOrNull(index) ?: places.first()
+    }
+
+    /* ---------- Compat ancienne API mono-ville ---------- */
+
+    fun loadManual(context: Context): ManualPlace? = activePlace(context)
+
+    fun saveManual(context: Context, place: ManualPlace) {
+        val places = loadPlaces(context).toMutableList()
+        places.removeAll { it.city.equals(place.city, ignoreCase = true) }
+        places.add(0, place)
+        if (places.size > 8) places.subList(8, places.size).clear()
+        savePlaces(context, places)
+        setActivePlace(context, 0)
+    }
+
+    fun clearManual(context: Context) {
+        val places = loadPlaces(context).toMutableList()
+        val index = activePlaceIndex(context)
+        if (index in places.indices) {
+            places.removeAt(index)
+            savePlaces(context, places)
+            setActivePlace(context, if (places.isEmpty()) -1 else index.coerceAtMost(places.size - 1))
         }
     }
 
@@ -103,7 +189,7 @@ object WeatherStore {
     private const val KEY_RAIN = "rain_prob"
     private const val KEY_CITY = "city"
     private const val KEY_UPDATED = "updated_at"
-    private const val KEY_MANUAL_CITY = "manual_city"
-    private const val KEY_MANUAL_LAT = "manual_lat"
-    private const val KEY_MANUAL_LON = "manual_lon"
+    private const val KEY_FORECAST = "forecast_week"
+    private const val KEY_PLACES = "manual_places"
+    private const val KEY_ACTIVE_PLACE = "active_place"
 }

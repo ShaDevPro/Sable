@@ -140,6 +140,14 @@
     <string name="widget_assistant_hint">Tap to talk</string>
     <string name="widget_weather_enable">Enable weather</string>
     <string name="widget_gps_enable">Enable GPS for accurate location</string>
+    <string name="widget_city_pick">Choose a city</string>
+    <string name="widget_week_today">Today</string>
+    <string name="widget_location_saved">Saved places</string>
+    <string name="widget_location_add_title">Add a city</string>
+    <string name="widget_location_active">Active</string>
+    <string name="widget_location_added">%1$s added</string>
+    <string name="widget_location_removed">%1$s removed</string>
+    <string name="widget_location_none">No saved place — add your city below</string>
     <string name="widget_location_title">Weather location</string>
     <string name="widget_location_state_auto">Your device position is used automatically.</string>
     <string name="widget_location_state_ip">Location is off: the weather uses the network position, which can be far away. Turn on location or pick your city below.</string>

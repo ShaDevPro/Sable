@@ -12,20 +12,20 @@ import android.location.LocationManager
 import android.view.View
 import android.widget.RemoteViews
 import com.dualphone.app.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Widget « Sable Assistant IA » 4×2 : heure locale (TextClock, toujours
- * juste), météo complète (icône, température, ville, condition, vent,
- * humidité) rafraîchie toutes les 30 min — la ville suit les déplacements —
- * et un appui ouvre le dialogue vocal sans ouvrir l'app. La popup se referme
- * seule dès qu'une action confirmée est exécutée.
+ * Widget « Assistant » premium : date/jour, heure bicolore (TextClock —
+ * toujours juste sans code), assistant compact, météo complète aux icônes
+ * colorées, chip « choisir la ville » ouvrant [WeatherLocationActivity], et
+ * prévisions de la semaine en bas. Un appui ailleurs ouvre le dialogue vocal.
  *
- * Trois états de la zone météo :
+ * États de la zone météo :
  * 1. Permission absente → pill « Activer la météo » (demande la permission).
- * 2. Permission accordée mais service de localisation coupé → la météo
- *    (position IP) reste affichée + pill « Activer le GPS » qui ouvre les
- *    réglages de localisation : la vraie position remplace l'IP au retour.
- * 3. Service actif → météo complète, sans pill.
+ * 2. Permission accordée → météo affichée : position auto si le service de
+ *    localisation est actif, sinon le lieu choisi (multi-villes) puis l'IP.
  */
 class AssistantWidgetProvider : AppWidgetProvider() {
 
@@ -46,31 +46,20 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_assistant)
             views.setOnClickPendingIntent(R.id.widget_root, assistantIntent(context))
             views.setOnClickPendingIntent(R.id.widget_weather_content, assistantIntent(context))
+            views.setOnClickPendingIntent(R.id.widget_city_picker, weatherLocationIntent(context))
             val permitted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
-            when {
-                !permitted -> {
-                    views.setViewVisibility(R.id.widget_weather_content, View.GONE)
-                    showPill(views, context, R.string.widget_weather_enable)
-                }
-                !isLocationServiceOn(context) -> {
-                    renderWeather(views, context)
-                    // La météo IP reste affichée ; la pill invite à activer le
-                    // service de localisation pour la vraie position.
-                    showPill(views, context, R.string.widget_gps_enable)
-                }
-                else -> {
-                    renderWeather(views, context)
-                    views.setViewVisibility(R.id.widget_weather_enable, View.GONE)
-                }
+            if (!permitted) {
+                views.setViewVisibility(R.id.widget_weather_content, View.GONE)
+                views.setViewVisibility(R.id.widget_week, View.GONE)
+                views.setViewVisibility(R.id.widget_weather_enable, View.VISIBLE)
+                views.setTextViewText(R.id.widget_weather_enable, context.getString(R.string.widget_weather_enable))
+                views.setOnClickPendingIntent(R.id.widget_weather_enable, weatherLocationIntent(context))
+            } else {
+                views.setViewVisibility(R.id.widget_weather_enable, View.GONE)
+                renderWeather(views, context)
             }
             return views
-        }
-
-        private fun showPill(views: RemoteViews, context: Context, textRes: Int) {
-            views.setViewVisibility(R.id.widget_weather_enable, View.VISIBLE)
-            views.setTextViewText(R.id.widget_weather_enable, context.getString(textRes))
-            views.setOnClickPendingIntent(R.id.widget_weather_enable, weatherPermissionIntent(context))
         }
 
         private fun renderWeather(views: RemoteViews, context: Context) {
@@ -78,17 +67,16 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             val snapshot = WeatherStore.load(context)
             if (snapshot.temp == null) {
                 views.setTextViewText(R.id.widget_city, context.getString(R.string.widget_weather_pending))
+                views.setTextViewText(R.id.widget_condition, "")
+                views.setViewVisibility(R.id.widget_week, View.GONE)
                 return
             }
             val code = snapshot.code ?: 3
             views.setImageViewResource(R.id.widget_weather_icon, iconRes(code, snapshot.isDay))
+            views.setInt(R.id.widget_weather_icon, "setColorFilter", iconTint(code, snapshot.isDay))
             views.setTextViewText(R.id.widget_temp, context.getString(R.string.widget_temp_value, snapshot.temp))
-            val condition = context.getString(conditionRes(code))
-            val city = snapshot.city?.takeIf { it.isNotBlank() }
-            views.setTextViewText(
-                R.id.widget_city,
-                if (city != null) context.getString(R.string.widget_city_condition, city, condition) else condition,
-            )
+            views.setTextViewText(R.id.widget_city, snapshot.city?.takeIf { it.isNotBlank() } ?: "")
+            views.setTextViewText(R.id.widget_condition, context.getString(conditionRes(code)))
             snapshot.windKmh?.let { wind ->
                 views.setTextViewText(R.id.widget_wind, context.getString(R.string.widget_wind_value, wind))
             }
@@ -108,6 +96,63 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_rain_group, View.VISIBLE)
                 views.setTextViewText(R.id.widget_rain, context.getString(R.string.widget_rain_value, rain))
             } ?: views.setViewVisibility(R.id.widget_rain_group, View.GONE)
+            renderWeek(views, context, snapshot.forecast)
+        }
+
+        /** Bande des 7 jours : jour abrégé, icône colorée, max/min. */
+        private fun renderWeek(
+            views: RemoteViews,
+            context: Context,
+            forecast: List<WeatherClient.DailyPoint>,
+        ) {
+            if (forecast.isEmpty()) {
+                views.setViewVisibility(R.id.widget_week, View.GONE)
+                return
+            }
+            views.setViewVisibility(R.id.widget_week, View.VISIBLE)
+            val dayFormat = SimpleDateFormat("EEE", Locale.getDefault())
+            for (i in 0 until 7) {
+                val columnId = when (i) {
+                    0 -> R.id.wd_col_0; 1 -> R.id.wd_col_1; 2 -> R.id.wd_col_2
+                    3 -> R.id.wd_col_3; 4 -> R.id.wd_col_4; 5 -> R.id.wd_col_5
+                    else -> R.id.wd_col_6
+                }
+                val point = forecast.getOrNull(i)
+                if (point == null) {
+                    views.setViewVisibility(columnId, View.INVISIBLE)
+                    continue
+                }
+                views.setViewVisibility(columnId, View.VISIBLE)
+                val dayId = when (i) {
+                    0 -> R.id.wd_day_0; 1 -> R.id.wd_day_1; 2 -> R.id.wd_day_2
+                    3 -> R.id.wd_day_3; 4 -> R.id.wd_day_4; 5 -> R.id.wd_day_5
+                    else -> R.id.wd_day_6
+                }
+                val iconId = when (i) {
+                    0 -> R.id.wd_icon_0; 1 -> R.id.wd_icon_1; 2 -> R.id.wd_icon_2
+                    3 -> R.id.wd_icon_3; 4 -> R.id.wd_icon_4; 5 -> R.id.wd_icon_5
+                    else -> R.id.wd_icon_6
+                }
+                val maxId = when (i) {
+                    0 -> R.id.wd_max_0; 1 -> R.id.wd_max_1; 2 -> R.id.wd_max_2
+                    3 -> R.id.wd_max_3; 4 -> R.id.wd_max_4; 5 -> R.id.wd_max_5
+                    else -> R.id.wd_max_6
+                }
+                val minId = when (i) {
+                    0 -> R.id.wd_min_0; 1 -> R.id.wd_min_1; 2 -> R.id.wd_min_2
+                    3 -> R.id.wd_min_3; 4 -> R.id.wd_min_4; 5 -> R.id.wd_min_5
+                    else -> R.id.wd_min_6
+                }
+                views.setTextViewText(
+                    dayId,
+                    if (i == 0) context.getString(R.string.widget_week_today)
+                    else dayFormat.format(Date(point.dayEpoch * 1000)),
+                )
+                views.setImageViewResource(iconId, iconRes(point.code, isDay = true))
+                views.setInt(iconId, "setColorFilter", iconTint(point.code, isDay = true))
+                views.setTextViewText(maxId, context.getString(R.string.widget_temp_value, point.maxTemp))
+                views.setTextViewText(minId, context.getString(R.string.widget_temp_value, point.minTemp))
+            }
         }
 
         /** Redessine tous les widgets posés (appelé par le worker après météo). */
@@ -139,6 +184,18 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             else -> R.drawable.ic_w_cloudy
         }
 
+        /** Teinte premium de l'icône : doré le jour, bleu nuit, gris nuage, bleu pluie… */
+        private fun iconTint(code: Int, isDay: Boolean): Int = when {
+            code == 0 -> if (isDay) 0xFFFFC845.toInt() else 0xFFB9C7FF.toInt()
+            code == 1 || code == 2 -> if (isDay) 0xFFFFD37A.toInt() else 0xFFC3CFFF.toInt()
+            code == 45 || code == 48 -> 0xFF9AA3B2.toInt()
+            code in 51..57 -> 0xFF9FD0FF.toInt()
+            code in 61..67 || code in 80..82 -> 0xFF7FB8FF.toInt()
+            code in 71..77 || code == 85 || code == 86 -> 0xFFDDE6FF.toInt()
+            code in 95..99 -> 0xFFFFD66B.toInt()
+            else -> 0xFFC7CEDB.toInt()
+        }
+
         /** Libellé de condition, localisé fr / en / ar. */
         private fun conditionRes(code: Int): Int = when {
             code == 0 -> R.string.widget_cond_clear
@@ -161,7 +218,7 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-        private fun weatherPermissionIntent(context: Context): PendingIntent =
+        private fun weatherLocationIntent(context: Context): PendingIntent =
             PendingIntent.getActivity(
                 context,
                 REQUEST_WEATHER,

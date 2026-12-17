@@ -347,6 +347,14 @@
     <string name="widget_assistant_hint">المس للتحدث</string>
     <string name="widget_weather_enable">تشغيل الطقس</string>
     <string name="widget_gps_enable">تشغيل GPS للموقع الحقيقي</string>
+    <string name="widget_city_pick">اختيار المدينة</string>
+    <string name="widget_week_today">اليوم</string>
+    <string name="widget_location_saved">الأماكن المحفوظة</string>
+    <string name="widget_location_add_title">إضافة مدينة</string>
+    <string name="widget_location_active">نشط</string>
+    <string name="widget_location_added">تمت إضافة %1$s</string>
+    <string name="widget_location_removed">تمت إزالة %1$s</string>
+    <string name="widget_location_none">لا أماكن محفوظة — أضف مدينتك أدناه</string>
     <string name="widget_location_title">موقع الطقس</string>
     <string name="widget_location_state_auto">يتم استخدام موقع جهازك تلقائياً.</string>
     <string name="widget_location_state_ip">الموقع مغلق: يستخدم الطقس الشبكة، وقد تكون بعيدة عنك. شغّل الموقع أو اختر مدينتك أدناه.</string>

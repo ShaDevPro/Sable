@@ -76,6 +76,7 @@ class WeatherRefreshWorker(context: Context, params: WorkerParameters) :
                             rainProb = now.rainProb,
                             city = now.city,
                             updatedAt = System.currentTimeMillis(),
+                            forecast = now.forecast,
                         ),
                     )
                 }

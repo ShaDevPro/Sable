@@ -140,6 +140,14 @@
     <string name="widget_assistant_hint">Touchez pour parler</string>
     <string name="widget_weather_enable">Activer la météo</string>
     <string name="widget_gps_enable">Activer le GPS pour la vraie position</string>
+    <string name="widget_city_pick">Choisir la ville</string>
+    <string name="widget_week_today">Auj</string>
+    <string name="widget_location_saved">Lieux enregistrés</string>
+    <string name="widget_location_add_title">Ajouter une ville</string>
+    <string name="widget_location_active">Actif</string>
+    <string name="widget_location_added">%1$s ajouté</string>
+    <string name="widget_location_removed">%1$s retiré</string>
+    <string name="widget_location_none">Aucun lieu — ajoute ta ville ci-dessous</string>
     <string name="widget_location_title">Position météo</string>
     <string name="widget_location_state_auto">Ta position est utilisée automatiquement.</string>
     <string name="widget_location_state_ip">Localisation coupée : la météo utilise le réseau, qui peut être loin de toi. Active la localisation ou choisis ta ville ci-dessous.</string>

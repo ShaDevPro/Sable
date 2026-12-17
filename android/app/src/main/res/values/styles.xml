@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Styles du widget assistant : colonnes de la semaine. -->
+<resources>
+
+    <style name="WidgetWeekCol">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_horizontal</item>
+    </style>
+
+    <style name="WidgetWeekDay">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="android:fontVariationSettings">\'wght\' 500</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:textColor">#7E948B</item>
+        <item name="android:textSize">9.5sp</item>
+    </style>
+
+    <style name="WidgetWeekIcon">
+        <item name="android:layout_width">15dp</item>
+        <item name="android:layout_height">15dp</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="WidgetWeekMax">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="android:fontVariationSettings">\'wght\' 600</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#F2F7F4</item>
+        <item name="android:textSize">10.5sp</item>
+    </style>
+
+    <style name="WidgetWeekMin">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">1dp</item>
+        <item name="android:fontFamily">@font/space_grotesk</item>
+        <item name="android:fontVariationSettings">\'wght\' 400</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#7E948B</item>
+        <item name="android:textSize">9.5sp</item>
+    </style>
+</resources>

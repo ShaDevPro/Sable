@@ -29,6 +29,7 @@ object WeatherClient {
         val maxTemp: Int?,
         val rainProb: Int?,
         val city: String?,
+        val forecast: List<DailyPoint>,
     )
 
     /** Position + ville fournies en une seule requête par la géolocalisation IP. */
@@ -36,6 +37,14 @@ object WeatherClient {
         val latitude: Double,
         val longitude: Double,
         val city: String?,
+    )
+
+    /** Un jour de prévision : date (epoch UTC du jour local), code WMO, min/max. */
+    data class DailyPoint(
+        val dayEpoch: Long,
+        val code: Int,
+        val maxTemp: Int,
+        val minTemp: Int,
     )
 
     suspend fun fetch(
@@ -57,6 +66,7 @@ object WeatherClient {
             maxTemp = current.maxTemp,
             rainProb = current.rainProb,
             city = city,
+            forecast = current.forecast,
         )
     }
 
@@ -153,6 +163,7 @@ object WeatherClient {
         val minTemp: Int?,
         val maxTemp: Int?,
         val rainProb: Int?,
+        val forecast: List<DailyPoint>,
     )
 
     private fun currentConditions(
@@ -162,8 +173,8 @@ object WeatherClient {
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=$latitude&longitude=$longitude" +
             "&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m" +
-            "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max" +
-            "&forecast_days=1&timezone=auto"
+            "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code" +
+            "&forecast_days=7&timezone=auto"
         val body = httpGet(url) ?: return null
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
         val current = json.optJSONObject("current") ?: return null
@@ -181,6 +192,7 @@ object WeatherClient {
             ?.takeUnless { it.isNaN() }
             ?.let { Math.round(it).toInt() }
             ?.takeIf { it in 0..100 }
+        val forecast = parseDaily(daily)
         return Conditions(
             temp = Math.round(temperature).toInt(),
             code = code,
@@ -190,7 +202,38 @@ object WeatherClient {
             minTemp = minTemp?.let { Math.round(it).toInt() },
             maxTemp = maxTemp?.let { Math.round(it).toInt() },
             rainProb = rainProb,
+            forecast = forecast,
         )
+    }
+
+    /** Semaine : 7 jours (date epoch, code WMO, max, min) depuis le bloc daily. */
+    private fun parseDaily(daily: JSONObject?): List<DailyPoint> {
+        daily ?: return emptyList()
+        val days = daily.optJSONArray("time") ?: return emptyList()
+        val codes = daily.optJSONArray("weather_code")
+        val maxs = daily.optJSONArray("temperature_2m_max")
+        val mins = daily.optJSONArray("temperature_2m_min")
+        val points = mutableListOf<DailyPoint>()
+        for (i in 0 until days.length()) {
+            val day = days.optString(i).takeIf { it.isNotBlank() } ?: continue
+            val epoch = runCatching {
+                java.time.LocalDate.parse(day)
+                    .atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+            }.getOrNull() ?: continue
+            val dayCode = codes?.optInt(i, -1) ?: -1
+            val dayMax = maxs?.optDouble(i, Double.NaN) ?: Double.NaN
+            val dayMin = mins?.optDouble(i, Double.NaN) ?: Double.NaN
+            if (dayCode < 0 || dayMax.isNaN() || dayMin.isNaN()) continue
+            points.add(
+                DailyPoint(
+                    dayEpoch = epoch,
+                    code = dayCode,
+                    maxTemp = Math.round(dayMax).toInt(),
+                    minTemp = Math.round(dayMin).toInt(),
+                ),
+            )
+        }
+        return points.take(7)
     }
 
     /**
