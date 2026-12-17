@@ -95,6 +95,19 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             snapshot.humidity?.let { humidity ->
                 views.setTextViewText(R.id.widget_humidity, context.getString(R.string.widget_humidity_value, humidity))
             }
+            val minTemp = snapshot.minTemp
+            val maxTemp = snapshot.maxTemp
+            if (minTemp != null && maxTemp != null) {
+                views.setViewVisibility(R.id.widget_temp_range, View.VISIBLE)
+                views.setTextViewText(R.id.widget_temp_max, context.getString(R.string.widget_temp_value, maxTemp))
+                views.setTextViewText(R.id.widget_temp_min, context.getString(R.string.widget_temp_value, minTemp))
+            } else {
+                views.setViewVisibility(R.id.widget_temp_range, View.GONE)
+            }
+            snapshot.rainProb?.let { rain ->
+                views.setViewVisibility(R.id.widget_rain_group, View.VISIBLE)
+                views.setTextViewText(R.id.widget_rain, context.getString(R.string.widget_rain_value, rain))
+            } ?: views.setViewVisibility(R.id.widget_rain_group, View.GONE)
         }
 
         /** Redessine tous les widgets posés (appelé par le worker après météo). */

@@ -1,16 +1,20 @@
 package app.sable.widget
 
+import android.content.Context
+import android.location.Geocoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 
 /**
- * Météo du widget sans clé d'API : Open-Meteo pour la température, le code
- * temps, l'humidité, le vent et le jour/nuit ; Nominatim (OSM) pour le nom
- * de ville, dans la langue de l'appareil. Un appel par source, à chaque
+ * Météo du widget sans clé d'API, chaîne à la Halio : Open-Meteo pour les
+ * conditions courantes ET le jour (min/max, probabilité de pluie), ville par
+ * le Geocoder natif (instantané, dans la langue de l'appareil) avec repli
+ * Nominatim puis le nom livré par la géoloc IP. Un appel par source, à chaque
  * cycle de 30 minutes.
  */
 object WeatherClient {
@@ -21,70 +25,151 @@ object WeatherClient {
         val isDay: Boolean,
         val humidity: Int?,
         val windKmh: Int?,
+        val minTemp: Int?,
+        val maxTemp: Int?,
+        val rainProb: Int?,
         val city: String?,
     )
 
-    suspend fun fetch(latitude: Double, longitude: Double, localeTag: String): Now? =
-        withContext(Dispatchers.IO) {
-            val current = currentConditions(latitude, longitude) ?: return@withContext null
-            val city = runCatching { reverseCity(latitude, longitude, localeTag) }.getOrNull()
-            Now(
-                temp = current.first,
-                code = current.second,
-                isDay = current.third,
-                humidity = current.fourth,
-                windKmh = current.fifth,
-                city = city,
-            )
-        }
+    /** Position + ville fournies en une seule requête par la géolocalisation IP. */
+    data class IpPlace(
+        val latitude: Double,
+        val longitude: Double,
+        val city: String?,
+    )
+
+    suspend fun fetch(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        localeTag: String,
+        ipCityHint: String? = null,
+    ): Now? = withContext(Dispatchers.IO) {
+        val current = currentConditions(latitude, longitude) ?: return@withContext null
+        val city = reverseCity(context, latitude, longitude, localeTag, ipCityHint)
+        Now(
+            temp = current.temp,
+            code = current.code,
+            isDay = current.isDay,
+            humidity = current.humidity,
+            windKmh = current.windKmh,
+            minTemp = current.minTemp,
+            maxTemp = current.maxTemp,
+            rainProb = current.rainProb,
+            city = city,
+        )
+    }
 
     /**
-     * Position de secours par IP (ipwho.is, HTTPS, sans clé) : quand le GPS
-     * ou la localisation réseau sont désactivés, la météo s'affiche quand
-     * même — ville approximative du réseau, suffisante pour le widget.
+     * Position de secours par IP (ipapi.co puis ipwho.is, HTTPS, sans clé) :
+     * quand le GPS ou la localisation réseau sont désactivés, la météo
+     * s'affiche quand même — ville approximative du réseau, suffisante pour
+     * le widget. ipapi.co renvoie aussi la ville en une seule requête.
      */
-    suspend fun ipLocation(): Pair<Double, Double>? = withContext(Dispatchers.IO) {
-        val body = runCatching { httpGet("https://ipwho.is/") }.getOrNull() ?: return@withContext null
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
-        if (!json.optBoolean("success", false)) return@withContext null
+    suspend fun ipLocation(): IpPlace? = withContext(Dispatchers.IO) {
+        ipapiCo() ?: ipWhoIs()
+    }
+
+    private fun ipapiCo(): IpPlace? {
+        val body = runCatching { httpGet("https://ipapi.co/json/") }.getOrNull() ?: return null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        if (json.optBoolean("error", false)) return null
         val latitude = json.optDouble("latitude", Double.NaN)
         val longitude = json.optDouble("longitude", Double.NaN)
-        if (latitude.isNaN() || longitude.isNaN()) null else latitude to longitude
+        if (latitude.isNaN() || longitude.isNaN()) return null
+        return IpPlace(latitude, longitude, json.optString("city").trim().takeIf { it.isNotBlank() })
     }
+
+    private fun ipWhoIs(): IpPlace? {
+        val body = runCatching { httpGet("https://ipwho.is/") }.getOrNull() ?: return null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        if (!json.optBoolean("success", false)) return null
+        val latitude = json.optDouble("latitude", Double.NaN)
+        val longitude = json.optDouble("longitude", Double.NaN)
+        if (latitude.isNaN() || longitude.isNaN()) return null
+        return IpPlace(latitude, longitude, json.optString("city").trim().takeIf { it.isNotBlank() })
+    }
+
+    private data class Conditions(
+        val temp: Int,
+        val code: Int,
+        val isDay: Boolean,
+        val humidity: Int?,
+        val windKmh: Int?,
+        val minTemp: Int?,
+        val maxTemp: Int?,
+        val rainProb: Int?,
+    )
 
     private fun currentConditions(
         latitude: Double,
         longitude: Double,
-    ): Quintuple? {
+    ): Conditions? {
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=$latitude&longitude=$longitude" +
-            "&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m"
+            "&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m" +
+            "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max" +
+            "&forecast_days=1&timezone=auto"
         val body = httpGet(url) ?: return null
-        val current = JSONObject(body).optJSONObject("current") ?: return null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val current = json.optJSONObject("current") ?: return null
         val temperature = current.optDouble("temperature_2m", Double.NaN)
         val code = current.optInt("weather_code", Int.MIN_VALUE)
         if (temperature.isNaN() || code == Int.MIN_VALUE) return null
         val humidity = current.optInt("relative_humidity_2m", Int.MIN_VALUE)
             .takeIf { it in 0..100 }
         val wind = current.optDouble("wind_speed_10m", Double.NaN)
-        return Quintuple(
-            Math.round(temperature).toInt(),
-            code,
-            current.optInt("is_day", 1) == 1,
-            humidity,
-            if (wind.isNaN()) null else Math.round(wind).toInt(),
+        val daily = json.optJSONObject("daily")
+        val minTemp = daily?.optDouble("temperature_2m_min", Double.NaN)?.takeUnless { it.isNaN() }
+        val maxTemp = daily?.optDouble("temperature_2m_max", Double.NaN)?.takeUnless { it.isNaN() }
+        val rainProb = daily?.optJSONArray("precipitation_probability_max")
+            ?.let { array -> array.optDouble(0, Double.NaN) }
+            ?.takeUnless { it.isNaN() }
+            ?.let { Math.round(it).toInt() }
+            ?.takeIf { it in 0..100 }
+        return Conditions(
+            temp = Math.round(temperature).toInt(),
+            code = code,
+            isDay = current.optInt("is_day", 1) == 1,
+            humidity = humidity,
+            windKmh = if (wind.isNaN()) null else Math.round(wind).toInt(),
+            minTemp = minTemp?.let { Math.round(it).toInt() },
+            maxTemp = maxTemp?.let { Math.round(it).toInt() },
+            rainProb = rainProb,
         )
     }
 
-    private data class Quintuple(
-        val first: Int,
-        val second: Int,
-        val third: Boolean,
-        val fourth: Int?,
-        val fifth: Int?,
-    )
+    /**
+     * Ville : Geocoder natif d'abord (instantané, localisé, sans réseau),
+     * repli Nominatim (OSM), dernier recours le nom fourni par la géoloc IP.
+     */
+    private fun reverseCity(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        localeTag: String,
+        ipCityHint: String?,
+    ): String? {
+        nativeGeocode(context, latitude, longitude)?.let { return it }
+        nominatimCity(latitude, longitude, localeTag)?.let { return it }
+        return ipCityHint
+    }
 
-    private fun reverseCity(latitude: Double, longitude: Double, localeTag: String): String? {
+    @Suppress("DEPRECATION")
+    private fun nativeGeocode(context: Context, latitude: Double, longitude: Double): String? {
+        if (!Geocoder.isPresent()) return null
+        return runCatching {
+            val geocoder = Geocoder(context, Locale.getDefault())
+            val addresses = geocoder.getFromLocation(latitude, longitude, 1)
+            val address = addresses?.firstOrNull() ?: return null
+            listOf(address.locality, address.subAdminArea, address.adminArea)
+                .firstOrNull { !it.isNullOrBlank() }
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private fun nominatimCity(latitude: Double, longitude: Double, localeTag: String): String? {
         val url = "https://nominatim.openstreetmap.org/reverse" +
             "?lat=$latitude&lon=$longitude&format=jsonv2&zoom=12" +
             "&accept-language=${URLEncoder.encode(localeTag, "UTF-8")}"

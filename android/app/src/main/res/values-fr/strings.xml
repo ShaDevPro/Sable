@@ -145,6 +145,7 @@
     <string name="widget_city_condition">%1$s · %2$s</string>
     <string name="widget_wind_value">%1$d km/h</string>
     <string name="widget_humidity_value">%1$d%%</string>
+    <string name="widget_rain_value">%1$d%%</string>
     <string name="widget_cond_clear">Ensoleillé</string>
     <string name="widget_cond_partly">Éclaircies</string>
     <string name="widget_cond_cloudy">Couvert</string>

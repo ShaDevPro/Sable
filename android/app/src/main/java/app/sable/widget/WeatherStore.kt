@@ -15,6 +15,9 @@ object WeatherStore {
         val isDay: Boolean,
         val humidity: Int?,
         val windKmh: Int?,
+        val minTemp: Int?,
+        val maxTemp: Int?,
+        val rainProb: Int?,
         val city: String?,
         val updatedAt: Long,
     )
@@ -29,6 +32,9 @@ object WeatherStore {
             isDay = prefs.getInt(KEY_IS_DAY, 1) == 1,
             humidity = prefs.getInt(KEY_HUMIDITY, Int.MIN_VALUE).takeIf { it in 0..100 },
             windKmh = prefs.getInt(KEY_WIND, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE },
+            minTemp = prefs.getInt(KEY_TEMP_MIN, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE },
+            maxTemp = prefs.getInt(KEY_TEMP_MAX, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE },
+            rainProb = prefs.getInt(KEY_RAIN, Int.MIN_VALUE).takeIf { it in 0..100 },
             city = prefs.getString(KEY_CITY, null),
             updatedAt = prefs.getLong(KEY_UPDATED, 0L),
         )
@@ -41,6 +47,9 @@ object WeatherStore {
             putInt(KEY_IS_DAY, if (snapshot.isDay) 1 else 0)
             if (snapshot.humidity != null) putInt(KEY_HUMIDITY, snapshot.humidity) else remove(KEY_HUMIDITY)
             if (snapshot.windKmh != null) putInt(KEY_WIND, snapshot.windKmh) else remove(KEY_WIND)
+            if (snapshot.minTemp != null) putInt(KEY_TEMP_MIN, snapshot.minTemp) else remove(KEY_TEMP_MIN)
+            if (snapshot.maxTemp != null) putInt(KEY_TEMP_MAX, snapshot.maxTemp) else remove(KEY_TEMP_MAX)
+            if (snapshot.rainProb != null) putInt(KEY_RAIN, snapshot.rainProb) else remove(KEY_RAIN)
             if (snapshot.city != null) putString(KEY_CITY, snapshot.city) else remove(KEY_CITY)
             putLong(KEY_UPDATED, snapshot.updatedAt)
             apply()
@@ -52,6 +61,9 @@ object WeatherStore {
     private const val KEY_IS_DAY = "is_day"
     private const val KEY_HUMIDITY = "humidity"
     private const val KEY_WIND = "wind"
+    private const val KEY_TEMP_MIN = "temp_min"
+    private const val KEY_TEMP_MAX = "temp_max"
+    private const val KEY_RAIN = "rain_prob"
     private const val KEY_CITY = "city"
     private const val KEY_UPDATED = "updated_at"
 }
