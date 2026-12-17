@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 object CompanionContract {
     const val AUTHORITY = "app.sable.companion"
@@ -36,6 +37,12 @@ object CompanionContract {
     const val GET_BLOCK_POLICY = "get_block_policy"
     const val SET_BLOCK_POLICY = "set_block_policy"
     const val GET_CALLER_INFO = "get_caller_info"
+    const val RUN_AGENT_TOOL = "run_agent_tool"
+
+    const val KEY_TOOL = "tool"
+    const val KEY_ARGS = "args"
+    const val KEY_JSON = "json"
+    const val KEY_ERROR = "error"
 
     const val KEY_THEME = "theme"
     const val KEY_LANGUAGE = "language"
@@ -325,6 +332,9 @@ class CompanionProvider : ContentProvider() {
                 CompanionContract.GET_CALLER_INFO -> {
                     lookupCaller(extras?.getString(CompanionContract.KEY_NUMBER).orEmpty())
                 }
+                CompanionContract.RUN_AGENT_TOOL -> {
+                    runAgentTool(extras)
+                }
                 else -> null
             }
         }
@@ -377,6 +387,35 @@ class CompanionProvider : ContentProvider() {
             if (category != null) putString(CompanionContract.KEY_CATEGORY, category)
             putBoolean(CompanionContract.KEY_IS_SPAM, isSpam)
             if (clueSource != null) putString(CompanionContract.KEY_CLUE_SOURCE, clueSource)
+        }
+    }
+
+    /**
+     * Exécute un outil de l'assistant Sable pour le compte de DualPhone
+     * (envoi/lecture de SMS). Le permission signature protège l'accès ;
+     * les outils confirmRequired sont gardés par le consentement côté
+     * DualPhone, l'exécution ici suit le chemin réel de l'app (journal,
+     * choix de SIM, transport).
+     */
+    private suspend fun runAgentTool(extras: Bundle?): Bundle {
+        val tool = extras?.getString(CompanionContract.KEY_TOOL).orEmpty()
+        val args = extras?.getString(CompanionContract.KEY_ARGS).orEmpty()
+        if (tool.isBlank()) {
+            return Bundle().apply { putBoolean(CompanionContract.KEY_OK, false) }
+        }
+        return try {
+            val app = context?.applicationContext as? SableApp
+                ?: return Bundle().apply { putBoolean(CompanionContract.KEY_OK, false) }
+            val result = withTimeout(20_000L) { app.graph.agent.tools.execute(tool, args) }
+            Bundle().apply {
+                putBoolean(CompanionContract.KEY_OK, true)
+                putString(CompanionContract.KEY_JSON, result.json)
+            }
+        } catch (error: Exception) {
+            Bundle().apply {
+                putBoolean(CompanionContract.KEY_OK, false)
+                putString(CompanionContract.KEY_ERROR, error.message)
+            }
         }
     }
 

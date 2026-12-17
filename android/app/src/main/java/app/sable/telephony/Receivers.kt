@@ -125,7 +125,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     }
                     ACTION_REFRESH_UNREAD_BADGE -> {
                         val unreadCount = app.graph.db.conversations().totalUnreadCount()
-                        Notifier(context).updateUnreadBadge(unreadCount)
+                        val singleConversationId = app.graph.db.conversations().unreadConversationIds().singleOrNull()
+                        Notifier(context).updateUnreadBadge(unreadCount, singleConversationId)
                     }
                 }
             } finally {

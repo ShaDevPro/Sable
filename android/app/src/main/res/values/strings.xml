@@ -82,6 +82,8 @@
     <string name="onb_contacts_body">Show names and photos instead of raw numbers.</string>
     <string name="onb_phone_title">Phone access</string>
     <string name="onb_phone_body">Read your SIM state so messages route correctly.</string>
+    <string name="onb_ai_title">Your AI voice assistant</string>
+    <string name="onb_ai_body">Just ask out loud: send an SMS, check your credit, look up a business number online and call it. The assistant learns your contacts, and a home-screen widget opens it without opening the app.</string>
     <string name="onb_status_ok">Granted</string>
     <string name="onb_status_todo">Required</string>
     <string name="onb_status_optional">Optional</string>
@@ -579,6 +581,13 @@
     <string name="update_available_title">An update is ready</string>
     <string name="update_available_message">A new version of %1$s is available to download.</string>
     <string name="update_version_label">Version %1$s</string>
+    <string name="update_check_action">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_check_current_title">You’re up to date</string>
+    <string name="update_check_current_message">You’re using the latest available version.</string>
+    <string name="update_check_failed_title">Couldn’t check for updates</string>
+    <string name="update_check_failed_message">The update service could not be reached. Check your connection and try again.</string>
+    <string name="update_check_close">Close</string>
     <string name="update_install_confirmation">The APK will be verified before opening Android’s installer. Android will ask you to confirm installation.</string>
     <string name="update_action">Download update</string>
     <string name="update_later">Later</string>
@@ -589,4 +598,30 @@
     <string name="update_checksum_failed">The downloaded file failed its security check and will not be installed.</string>
     <string name="update_install_failed">Android could not open the installer. Try again later.</string>
     <string name="update_unknown_sources_required">Allow this app to install apps in Android settings, then return to continue.</string>
+    <string name="ai_popup_title">Assistant</string>
+    <string name="ai_state_listening">I\'m listening…</string>
+    <string name="ai_state_thinking">Thinking…</string>
+    <string name="ai_state_speaking">Speaking…</string>
+    <string name="ai_error">The assistant hit a problem: %1$s</string>
+    <string name="ai_dismiss">Close</string>
+    <string name="ai_confirm_send">Send an SMS to %1$s</string>
+    <string name="ai_confirm_block">Block the number %1$s</string>
+    <string name="ai_confirm_other">Execute: %1$s</string>
+    <string name="ai_confirm_credit">Consult the credit of %1$s (USSD, may be charged)</string>
+    <string name="ai_confirm_approve">Confirm</string>
+    <string name="ai_confirm_deny">Deny</string>
+    <string name="ai_arabic_voice_title">Arabic voice</string>
+    <string name="ai_arabic_voice_message">The assistant\'s voice does not support Arabic yet — its synthesis engine rejects the Arabic script. The reply is displayed as text.</string>
+    <string name="ai_arabic_voice_ok">Got it</string>
+    <string name="ai_settings_title">Assistant settings</string>
+    <string name="ai_settings_kill">Disable assistant</string>
+    <string name="ai_settings_key_label">Personal Cartesia key (optional — the app then calls the voice service directly, without quota)</string>
+    <string name="ai_settings_key_save">Save</string>
+    <string name="ai_settings_journal">Assistant action log</string>
+    <string name="ai_journal_empty">No action recorded yet.</string>
+    <string name="ai_speech_failed">I didn\'t catch that — tap the mic and speak again.</string>
+    <string name="ai_voice_hint">Just speak naturally — I\'m always listening.</string>
+
+    <string name="ai_mic_permission">Allow the microphone</string>
+
 </resources>

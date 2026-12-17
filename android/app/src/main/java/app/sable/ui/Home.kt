@@ -146,6 +146,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
+import app.sable.ui.assistant.AiSparkIcon
 import java.security.GeneralSecurityException
 
 // -----------------------------------------------------------------------------
@@ -220,7 +221,7 @@ fun SplashScreen(onFinish: () -> Unit) {
 // ONBOARDING — parcours premium (rôle SMS + autorisations)
 // -----------------------------------------------------------------------------
 
-private const val OnbSteps = 4
+private const val OnbSteps = 5
 // Pause external lookups while the verification flow is unavailable.
 private const val ONLINE_CALLER_LOOKUPS_ENABLED = false
 
@@ -304,6 +305,7 @@ fun OnboardingScreen(onReady: () -> Unit) {
                             0 -> step = 1
                             1 -> if (roleOk) step = 2 else requestRole()
                             2 -> step = 3
+                            3 -> step = 4
                             else -> completeOnboarding()
                         }
                     },
@@ -374,6 +376,7 @@ fun OnboardingScreen(onReady: () -> Unit) {
                         stringResource(R.string.onb_status_ok), stringResource(R.string.onb_status_optional),
                         if (phoneOk) null else stringResource(R.string.onb_allow), { requestPermissions() })
                 }
+                3 -> OnbHeading(stringResource(R.string.onb_ai_title), stringResource(R.string.onb_ai_body))
                 else -> {
                     OnbHeading(stringResource(R.string.onb_finish_title), stringResource(R.string.onb_finish_body))
                     if (importing) {
@@ -603,16 +606,21 @@ fun InboxScreen(onOpen: (Long) -> Unit, onCompose: () -> Unit, onSettings: () ->
     LaunchedEffect(generation) {
         graph.pendingConversationId?.let { id ->
             graph.pendingConversationId = null
-            onOpen(id)
+            if (id > 0L) onOpen(id)
             return@LaunchedEffect
         }
         graph.pendingRecipientAddress?.let { address ->
             graph.pendingRecipientAddress = null
             try {
-                val conversationId = withContext(Dispatchers.IO) {
-                    graph.messaging.openOrCreateConversation(address)
+                val existingId = withContext(Dispatchers.IO) {
+                    graph.messaging.findConversationId(address)
                 }
-                onOpen(conversationId)
+                if (existingId != null) {
+                    onOpen(existingId)
+                } else {
+                    graph.composeNumbers = address
+                    onCompose()
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -761,20 +769,10 @@ fun InboxScreen(onOpen: (Long) -> Unit, onCompose: () -> Unit, onSettings: () ->
                 },
             )
         },
-        floatingActionButton = {
-            if (selected.isEmpty()) {
-                FloatingActionButton(
-                    onClick = onCompose,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_message))
-                }
-            }
-        },
         bottomBar = { CopyrightFooter() },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize()) {
             if (selected.isNotEmpty() && selectableIds.isNotEmpty()) {
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
                     Row(
@@ -974,6 +972,46 @@ fun InboxScreen(onOpen: (Long) -> Unit, onCompose: () -> Unit, onSettings: () ->
                                 msgCount = messageCounts[item.id] ?: 0,
                             )
                         }
+                    }
+                }
+                }
+            }
+            // FAB : IA a gauche, nouveau message a droite (overlay deterministe,
+            // le slot FAB du Scaffold decalait les contenus pleine largeur).
+            if (selected.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    val agentPrefs by LocalGraph.current.agentPrefs.flow.collectAsState(
+                        initial = app.sable.agent.AgentPrefs(),
+                    )
+                    if (agentPrefs.agentEnabled) {
+                        var showAssistant by remember { mutableStateOf(false) }
+                        FloatingActionButton(
+                            onClick = { showAssistant = true },
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ) {
+                            AiSparkIcon(size = 26.dp)
+                        }
+                        if (showAssistant) {
+                            app.sable.ui.assistant.AssistantDialog(
+                                graph = LocalGraph.current,
+                                onDismiss = { showAssistant = false },
+                            )
+                        }
+                    }
+                    FloatingActionButton(
+                        onClick = onCompose,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_message))
                     }
                 }
             }

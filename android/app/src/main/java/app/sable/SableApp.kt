@@ -31,6 +31,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
+import app.sable.agent.AgentClient
+import app.sable.agent.AgentDatabase
+import app.sable.agent.AgentPrefsStore
+import app.sable.agent.AgentSession
+import app.sable.agent.AgentTools
 
 class SableApp : Application() {
     lateinit var graph: AppGraph
@@ -135,6 +140,26 @@ class AppGraph(context: Context) {
     var pendingRecipientAddress: String? = null
     var composeNumbers: String = ""
     var composeBody: String = ""
+
+    // Assistant IA : mémoire longue + préférences + cerveau distant.
+    val agentDb: AgentDatabase = AgentDatabase.create(app)
+    val agentPrefs: AgentPrefsStore = AgentPrefsStore(app)
+    val agent: AgentSession = AgentSession(
+        context = app,
+        db = db,
+        agentDb = agentDb,
+        prefs = agentPrefs,
+        tools = AgentTools(
+            context = app,
+            db = db,
+            agentDb = agentDb,
+            prefs = agentPrefs,
+            send = { messaging.send(it) },
+            block = { address, reportSpam -> messaging.block(address, reportSpam) },
+        ),
+        client = AgentClient(),
+        scope = scope,
+    )
 
     init {
         scope.launch { aiSettings.clearLegacySettings() }

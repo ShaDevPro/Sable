@@ -178,6 +178,7 @@ interface ConversationDao {
         """
         SELECT * FROM conversations
         WHERE archived = 0 AND spam = 0 AND blocked = 0 AND privateLocked = 0 AND snoozeUntil <= :now
+          AND EXISTS (SELECT 1 FROM messages m WHERE m.conversationId = conversations.id)
         ORDER BY pinned DESC, timestamp DESC
         """,
     )
@@ -238,6 +239,9 @@ interface ConversationDao {
 
     @Query("SELECT COALESCE(SUM(unreadCount), 0) FROM conversations WHERE spam = 0 AND blocked = 0 AND privateLocked = 0")
     suspend fun totalUnreadCount(): Int
+
+    @Query("SELECT id FROM conversations WHERE spam = 0 AND blocked = 0 AND privateLocked = 0 AND unreadCount > 0 ORDER BY timestamp DESC LIMIT 2")
+    suspend fun unreadConversationIds(): List<Long>
 }
 
 /** Nombre total de messages par conversation — alimente le compteur affiché dans la liste (philosophie « compteur » de DualPhone). */

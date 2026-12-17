@@ -34,7 +34,7 @@ class Notifier(private val context: Context) {
         ensureUnreadBadgeChannel()
     }
 
-    fun updateUnreadBadge(unreadCount: Int) {
+    fun updateUnreadBadge(unreadCount: Int, singleConversationId: Long? = null) {
         if (unreadCount <= 0) {
             manager.cancel(UNREAD_BADGE_NOTIFICATION_ID)
             return
@@ -57,7 +57,13 @@ class Notifier(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setAutoCancel(false)
-            .setContentIntent(pendingActivity(0, 41_000))
+            .setContentIntent(
+                if (singleConversationId != null && singleConversationId > 0L) {
+                    pendingActivity(singleConversationId, 41_000)
+                } else {
+                    pendingInbox(41_000)
+                },
+            )
             .setDeleteIntent(
                 PendingIntent.getBroadcast(
                     context,
@@ -242,6 +248,20 @@ class Notifier(private val context: Context) {
         return PendingIntent.getActivity(
             context,
             code(salt, conversationId),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun pendingInbox(salt: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("sable://inbox")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            code(salt, 0L),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

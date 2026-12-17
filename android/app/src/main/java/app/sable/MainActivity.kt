@@ -175,8 +175,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun consumeIntent(graph: AppGraph, intent: Intent?) {
         val data = intent?.data
+        var openInboxRequested = false
         if (data?.scheme == "sable" && data.host == "conversation") {
-            graph.pendingConversationId = data.pathSegments.firstOrNull()?.toLongOrNull()
+            val targetId = data.pathSegments.firstOrNull()?.toLongOrNull()?.takeIf { it > 0L }
+            graph.pendingConversationId = targetId
+            if (targetId == null) openInboxRequested = true
+        }
+        if (data?.scheme == "sable" && data.host == "inbox") {
+            graph.pendingConversationId = null
+            graph.pendingRecipientAddress = null
+            graph.composeNumbers = ""
+            graph.composeBody = ""
+            openInboxRequested = true
         }
         if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             graph.composeBody = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
@@ -206,6 +216,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (
+            openInboxRequested ||
             graph.pendingConversationId != null ||
             graph.pendingRecipientAddress != null ||
             graph.composeNumbers.isNotBlank() ||

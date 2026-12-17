@@ -1075,6 +1075,18 @@ class Messaging(
         refreshChrome()
     }
 
+    suspend fun findConversationId(address: String): Long? {
+        if (Addresses.normalize(address).isBlank()) return null
+        val subscriptionId = settingsStore.get().defaultSubId
+        val existing = findConversationForAddresses(listOf(address), subscriptionId, group = false) ?: return null
+        if (db.messages().latest(existing.id) == null) return null
+        val contactName = Phonebook.lookup(context, address).first?.takeIf(String::isNotBlank)
+        if (contactName != null && contactName != existing.title) {
+            db.conversations().update(existing.copy(title = contactName))
+        }
+        return existing.id
+    }
+
     suspend fun openOrCreateConversation(address: String): Long {
         require(Addresses.normalize(address).isNotBlank()) { "empty_address" }
         val subscriptionId = settingsStore.get().defaultSubId
@@ -1908,7 +1920,9 @@ class Messaging(
     private fun refreshChrome() {
         scope.launch {
             runCatching { RecentWidget.updateAll(context) }
-            notifier.updateUnreadBadge(db.conversations().totalUnreadCount())
+            val unreadCount = db.conversations().totalUnreadCount()
+            val singleConversationId = db.conversations().unreadConversationIds().singleOrNull()
+            notifier.updateUnreadBadge(unreadCount, singleConversationId)
         }
     }
 

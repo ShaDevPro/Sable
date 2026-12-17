@@ -82,6 +82,8 @@
     <string name="onb_contacts_body">اعرض الأسماء والصور بدلاً من الأرقام.</string>
     <string name="onb_phone_title">الوصول إلى الهاتف</string>
     <string name="onb_phone_body">اقرأ حالة الشريحة لتوجيه الرسائل بشكل صحيح.</string>
+    <string name="onb_ai_title">مساعدك الصوتي الذكي</string>
+    <string name="onb_ai_body">اطلب بصوتك: أرسل رسالة، تحقق من رصيدك، ابحث عن رقم متجر على الإنترنت واتصل به. يتعلم المساعد جهات اتصالك، وأداة على الشاشة الرئيسية تفتحه دون فتح التطبيق.</string>
     <string name="onb_status_ok">ممنوح</string>
     <string name="onb_status_todo">مطلوب</string>
     <string name="onb_status_optional">اختياري</string>
@@ -591,6 +593,13 @@
     <string name="update_available_title">يتوفر تحديث</string>
     <string name="update_available_message">يمكن تنزيل إصدار جديد من %1$s.</string>
     <string name="update_version_label">الإصدار %1$s</string>
+    <string name="update_check_action">التحقق من وجود تحديثات</string>
+    <string name="update_checking">جارٍ التحقق من التحديثات…</string>
+    <string name="update_check_current_title">التطبيق محدّث</string>
+    <string name="update_check_current_message">أنت تستخدم أحدث إصدار متاح.</string>
+    <string name="update_check_failed_title">تعذّر التحقق من التحديثات</string>
+    <string name="update_check_failed_message">تعذّر الوصول إلى خدمة التحديث. تحقق من اتصالك وحاول مجددًا.</string>
+    <string name="update_check_close">إغلاق</string>
     <string name="update_install_confirmation">سيتم التحقق من ملف APK قبل فتح مُثبّت أندرويد. سيطلب منك أندرويد تأكيد التثبيت.</string>
     <string name="update_action">تنزيل التحديث</string>
     <string name="update_later">لاحقًا</string>
@@ -601,4 +610,30 @@
     <string name="update_checksum_failed">فشل الملف الذي تم تنزيله في فحص الأمان ولن يتم تثبيته.</string>
     <string name="update_install_failed">تعذر على أندرويد فتح المُثبّت. أعد المحاولة لاحقًا.</string>
     <string name="update_unknown_sources_required">اسمح لهذا التطبيق بتثبيت التطبيقات من إعدادات أندرويد، ثم عد للمتابعة.</string>
+    <string name="ai_popup_title">المساعد</string>
+    <string name="ai_state_listening">أستمع إليك…</string>
+    <string name="ai_state_thinking">جارٍ التفكير…</string>
+    <string name="ai_state_speaking">أتحدث…</string>
+    <string name="ai_error">واجه المساعد مشكلة: %1$s</string>
+    <string name="ai_dismiss">إغلاق</string>
+    <string name="ai_confirm_send">إرسال رسالة إلى %1$s</string>
+    <string name="ai_confirm_block">حجب الرقم %1$s</string>
+    <string name="ai_confirm_other">تنفيذ: %1$s</string>
+    <string name="ai_confirm_credit">الاطلاع على رصيد %1$s (USSD، قد يكون مدفوعًا)</string>
+    <string name="ai_confirm_approve">تأكيد</string>
+    <string name="ai_confirm_deny">رفض</string>
+    <string name="ai_arabic_voice_title">الصوت بالعربية</string>
+    <string name="ai_arabic_voice_message">صوت المساعد لا يدعم العربية بعد — محرك التوليد الصوتي يرفض النص العربي. تُعرض الإجابة كتابيًا.</string>
+    <string name="ai_arabic_voice_ok">حسنًا</string>
+    <string name="ai_settings_title">إعدادات المساعد</string>
+    <string name="ai_settings_kill">تعطيل المساعد</string>
+    <string name="ai_settings_key_label">مفتاح Cartesia شخصي (اختياري — يستدعي التطبيق خدمة الصوت مباشرة دون حصة)</string>
+    <string name="ai_settings_key_save">حفظ</string>
+    <string name="ai_settings_journal">سجل إجراءات المساعد</string>
+    <string name="ai_journal_empty">لا توجد إجراءات مسجلة بعد.</string>
+    <string name="ai_speech_failed">لم أسمعك — اضغط الميكروفون مرة أخرى وتحدّث.</string>
+    <string name="ai_voice_hint">تحدّث بشكل طبيعي — أنا أستمع إليك باستمرار.</string>
+
+    <string name="ai_mic_permission">السماح بالميكروفون</string>
+
 </resources>

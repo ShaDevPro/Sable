@@ -116,6 +116,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -935,6 +936,9 @@ class ChatViewModel(private val graph: AppGraph, private val conversationId: Lon
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
+    LaunchedEffect(id) {
+        if (id <= 0L) onBack()
+    }
     val graph = LocalGraph.current
     val context = LocalContext.current
     val vm: ChatViewModel = viewModel(key = "chat-$id", factory = factory { ChatViewModel(graph, id) })
@@ -1396,61 +1400,79 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
                     ) {
                         val canSend = draft.isNotBlank() || attachment != null
                         val canSchedule = attachment == null && conv?.isGroup != true
+                        var showComposerActions by remember { mutableStateOf(false) }
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            IconButton(
-                                onClick = {
-                                    initialAiAction = null
-                                    showAiAssistant = true
-                                },
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.AutoAwesome,
-                                    contentDescription = stringResource(R.string.ai_assist_short),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    scheduledAt = 0L
-                                    pickFile.launch("*/*")
-                                },
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.AttachFile,
-                                    contentDescription = stringResource(R.string.attach),
-                                    tint = if (attachment != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { showScheduleDialog = true },
-                                enabled = canSchedule,
-                                modifier = Modifier.size(38.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.Schedule,
-                                    contentDescription = stringResource(R.string.schedule),
-                                    tint = when {
-                                        !canSchedule -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                                        scheduledAt > 0L -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            Box {
+                                val hasActiveAction = attachment != null || scheduledAt > 0L
+                                IconButton(
+                                    onClick = { showComposerActions = true },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.MoreVert,
+                                        contentDescription = stringResource(R.string.message_options_title),
+                                        tint = if (hasActiveAction) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showComposerActions,
+                                    onDismissRequest = { showComposerActions = false },
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    tonalElevation = 4.dp,
+                                    shadowElevation = 6.dp,
+                                ) {
+                                    ComposerMenuAction(
+                                        icon = Icons.Filled.AutoAwesome,
+                                        label = stringResource(R.string.ai_assistant_title),
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        onClick = {
+                                            showComposerActions = false
+                                            initialAiAction = null
+                                            showAiAssistant = true
+                                        },
+                                    )
+                                    ComposerMenuAction(
+                                        icon = Icons.Filled.AttachFile,
+                                        label = stringResource(R.string.attach),
+                                        containerColor = if (attachment != null) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.secondaryContainer,
+                                        iconTint = if (attachment != null) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        onClick = {
+                                            showComposerActions = false
+                                            scheduledAt = 0L
+                                            pickFile.launch("*/*")
+                                        },
+                                    )
+                                    ComposerMenuAction(
+                                        icon = Icons.Filled.Schedule,
+                                        label = stringResource(R.string.schedule),
+                                        enabled = canSchedule,
+                                        containerColor = if (scheduledAt > 0L) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.tertiaryContainer,
+                                        iconTint = if (scheduledAt > 0L) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onTertiaryContainer,
+                                        onClick = {
+                                            showComposerActions = false
+                                            showScheduleDialog = true
+                                        },
+                                    )
+                                }
                             }
                             BasicTextField(
                                 value = draft,
                                 onValueChange = { draft = it },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp)
                                     .heightIn(max = 112.dp),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -2145,8 +2167,10 @@ private fun AiAssistDialog(
         }
     }
 
-    LaunchedEffect(initialAction) {
-        if (initialAction != null && configured && !isRestricted) {
+    var initialTriggered by remember(initialAction) { mutableStateOf(false) }
+    LaunchedEffect(initialAction, configured, isRestricted) {
+        if (initialAction != null && configured && !isRestricted && !initialTriggered) {
+            initialTriggered = true
             generate(initialAction)
         }
     }
@@ -2559,34 +2583,48 @@ private fun MessageBubble(
         parts = withContext(Dispatchers.IO) { graph.db.attachments().forMessage(message.id) }
     }
     Column(Modifier.fillMaxWidth()) {
-        if (senderBadgeLabel.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (isDark) Color(0xFF232323) else Color(0xFFEBEAE6),
-                border = BorderStroke(
-                    width = 0.6.dp,
-                    color = if (isDark) Color(0xFF3A3A3A) else Color(0xFFD5D3CC),
-                ),
-                modifier = Modifier
-                    .align(bubbleAlignment)
-                    .widthIn(max = 220.dp)
-                    .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
-            ) {
-                Text(
-                    text = senderBadgeLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = fontFor(senderBadgeLabel, false),
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.15.sp,
+        val timeText = formatClock(message.timestamp, eastern, Locale.getDefault())
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (senderBadgeLabel.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isDark) Color(0xFF232323) else Color(0xFFEBEAE6),
+                    border = BorderStroke(
+                        width = 0.6.dp,
+                        color = if (isDark) Color(0xFF3A3A3A) else Color(0xFFD5D3CC),
                     ),
-                    color = if (isDark) Color(0xFFD2D0CA) else Color(0xFF52504B),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
+                    modifier = Modifier.widthIn(max = 220.dp),
+                ) {
+                    Text(
+                        text = senderBadgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = fontFor(senderBadgeLabel, false),
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.15.sp,
+                        ),
+                        color = if (isDark) Color(0xFFD2D0CA) else Color(0xFF52504B),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Box(modifier = Modifier.align(bubbleAlignment)) {
             Column(
@@ -2778,16 +2816,42 @@ private fun MessageBubble(
                         }
                     }
                 }
-                Text(
-                    buildString {
-                        append(formatClock(message.timestamp, eastern, Locale.getDefault()))
-                        append(" · ")
-                        append(plainStatus(context, message.status))
-                        if (message.starred) append(" ★")
+                val statusBadgeLabel = buildString {
+                    append(plainStatus(context, message.status))
+                    if (message.starred) append(" ★")
+                }
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (mine) {
+                        SentMessageText.copy(alpha = 0.10f)
+                    } else if (isDark) {
+                        Color(0xFF333333)
+                    } else {
+                        Color(0xFFDFDCD6)
                     },
-                    color = if (mine) SentMessageText.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                    border = BorderStroke(
+                        width = 0.5.dp,
+                        color = if (mine) {
+                            SentMessageText.copy(alpha = 0.18f)
+                        } else if (isDark) {
+                            Color(0xFF474747)
+                        } else {
+                            Color(0xFFC9C5BE)
+                        },
+                    ),
+                ) {
+                    Text(
+                        text = statusBadgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = if (mine) SentMessageText.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
             if (!message.reactionEmoji.isNullOrBlank()) {
                 Surface(
@@ -6140,6 +6204,44 @@ private suspend fun expandShort(url: String): String = withContext(Dispatchers.I
         current = if (next.startsWith("http")) next else URL(URL(current), next).toString()
     }
     current
+}
+
+@Composable
+private fun ComposerMenuAction(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    iconTint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        enabled = enabled,
+        onClick = onClick,
+        leadingIcon = {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (enabled) containerColor else MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (enabled) iconTint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        text = {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+        },
+    )
 }
 
 @Suppress("unused")

@@ -21,10 +21,10 @@ private val Mist = Color(0xFFE7E4DE)
 private val Ash = Color(0xFF5E5A54)
 private val Line = Color(0xFFD9D6D0)
 private val Danger = Color(0xFF8E3B3B)
-private val SentBubbleLight = Color(0xFF4A4A4A)
-private val ReceivedBubbleLight = Color(0xFFE7E7E7)
-private val SentBubbleDark = Color(0xFF3A3A3A)
-private val ReceivedBubbleDark = Color(0xFF2A2A2A)
+private val SentBubbleLight = Color(0xFFD5CFC4)
+private val ReceivedBubbleLight = Color(0xFFECEAE6)
+private val SentBubbleDark = Color(0xFF54504B)
+private val ReceivedBubbleDark = Color(0xFF252525)
 
 val SableColors = lightColorScheme(
     primary = Ink,
@@ -80,22 +80,22 @@ val SentMessageBubble: Color
 val ReceivedMessageBubble: Color
     @Composable get() = if (isSystemInDarkTheme()) ReceivedBubbleDark else ReceivedBubbleLight
 
-/** Texte des messages envoyés : toujours clair pour rester lisible sur la bulle sombre. */
+/** Texte des messages envoyés, contrasté selon la luminosité de la bulle dans chaque thème. */
 val SentMessageText: Color
-    @Composable get() = White
+    @Composable get() = if (isSystemInDarkTheme()) White else Ink
 
 val InterFamily = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.jakarta_regular, FontWeight.Normal),
+    Font(R.font.jakarta_medium, FontWeight.Medium),
+    Font(R.font.jakarta_semibold, FontWeight.SemiBold),
+    Font(R.font.jakarta_bold, FontWeight.Bold),
 )
 
 val ArabicFamily = FontFamily(
-    Font(R.font.ibm_regular, FontWeight.Normal),
-    Font(R.font.ibm_medium, FontWeight.Medium),
-    Font(R.font.ibm_semibold, FontWeight.SemiBold),
-    Font(R.font.ibm_bold, FontWeight.Bold),
+    Font(R.font.readex_regular, FontWeight.Normal),
+    Font(R.font.readex_medium, FontWeight.Medium),
+    Font(R.font.readex_semibold, FontWeight.SemiBold),
+    Font(R.font.readex_bold, FontWeight.Bold),
 )
 
 fun fontFor(text: String, arabicLocale: Boolean): FontFamily {
