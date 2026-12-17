@@ -342,6 +342,7 @@
     <string name="widget_assistant_description">AI voice assistant, local time and live weather on your home screen: calls, SMS, contacts, web lookups.</string>
     <string name="widget_assistant_hint">Tap to talk</string>
     <string name="widget_weather_enable">Enable weather</string>
+    <string name="widget_gps_enable">Enable GPS for accurate location</string>
     <string name="widget_weather_pending">Weather…</string>
     <string name="widget_weather_placeholder">—°</string>
     <string name="widget_temp_value">%1$d°</string>

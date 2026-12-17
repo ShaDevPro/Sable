@@ -142,6 +142,7 @@
     <string name="widget_assistant_description">المساعد الصوتي الذكي، الوقت المحلي والطقس المباشر على الشاشة الرئيسية: مكالمات، رسائل SMS، جهات الاتصال، بحث في الإنترنت.</string>
     <string name="widget_assistant_hint">المس للتحدث</string>
     <string name="widget_weather_enable">تشغيل الطقس</string>
+    <string name="widget_gps_enable">تشغيل GPS للموقع الحقيقي</string>
     <string name="widget_weather_pending">الطقس…</string>
     <string name="widget_weather_placeholder">—°</string>
     <string name="widget_temp_value">%1$d°</string>

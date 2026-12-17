@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.view.View
 import android.widget.RemoteViews
 import app.sable.R
@@ -18,6 +19,13 @@ import app.sable.R
  * humidité) rafraîchie toutes les 30 min — la ville suit les déplacements —
  * et un appui ouvre le dialogue vocal sans ouvrir l'app. La popup se referme
  * seule dès qu'une action confirmée est exécutée.
+ *
+ * Trois états de la zone météo :
+ * 1. Permission absente → pill « Activer la météo » (demande la permission).
+ * 2. Permission accordée mais service de localisation coupé → la météo
+ *    (position IP) reste affichée + pill « Activer le GPS » qui ouvre les
+ *    réglages de localisation : la vraie position remplace l'IP au retour.
+ * 3. Service actif → météo complète, sans pill.
  */
 class AssistantWidgetProvider : AppWidgetProvider() {
 
@@ -40,39 +48,53 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_weather_content, assistantIntent(context))
             val permitted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
-            val snapshot = WeatherStore.load(context)
             when {
                 !permitted -> {
                     views.setViewVisibility(R.id.widget_weather_content, View.GONE)
-                    views.setViewVisibility(R.id.widget_weather_enable, View.VISIBLE)
-                    views.setOnClickPendingIntent(R.id.widget_weather_enable, weatherPermissionIntent(context))
+                    showPill(views, context, R.string.widget_weather_enable)
                 }
-                snapshot.temp == null -> {
-                    views.setViewVisibility(R.id.widget_weather_content, View.VISIBLE)
-                    views.setViewVisibility(R.id.widget_weather_enable, View.GONE)
-                    views.setTextViewText(R.id.widget_city, context.getString(R.string.widget_weather_pending))
+                !isLocationServiceOn(context) -> {
+                    renderWeather(views, context)
+                    // La météo IP reste affichée ; la pill invite à activer le
+                    // service de localisation pour la vraie position.
+                    showPill(views, context, R.string.widget_gps_enable)
                 }
                 else -> {
-                    views.setViewVisibility(R.id.widget_weather_content, View.VISIBLE)
+                    renderWeather(views, context)
                     views.setViewVisibility(R.id.widget_weather_enable, View.GONE)
-                    val code = snapshot.code ?: 3
-                    views.setImageViewResource(R.id.widget_weather_icon, iconRes(code, snapshot.isDay))
-                    views.setTextViewText(R.id.widget_temp, context.getString(R.string.widget_temp_value, snapshot.temp))
-                    val condition = context.getString(conditionRes(code))
-                    val city = snapshot.city?.takeIf { it.isNotBlank() }
-                    views.setTextViewText(
-                        R.id.widget_city,
-                        if (city != null) context.getString(R.string.widget_city_condition, city, condition) else condition,
-                    )
-                    snapshot.windKmh?.let { wind ->
-                        views.setTextViewText(R.id.widget_wind, context.getString(R.string.widget_wind_value, wind))
-                    }
-                    snapshot.humidity?.let { humidity ->
-                        views.setTextViewText(R.id.widget_humidity, context.getString(R.string.widget_humidity_value, humidity))
-                    }
                 }
             }
             return views
+        }
+
+        private fun showPill(views: RemoteViews, context: Context, textRes: Int) {
+            views.setViewVisibility(R.id.widget_weather_enable, View.VISIBLE)
+            views.setTextViewText(R.id.widget_weather_enable, context.getString(textRes))
+            views.setOnClickPendingIntent(R.id.widget_weather_enable, weatherPermissionIntent(context))
+        }
+
+        private fun renderWeather(views: RemoteViews, context: Context) {
+            views.setViewVisibility(R.id.widget_weather_content, View.VISIBLE)
+            val snapshot = WeatherStore.load(context)
+            if (snapshot.temp == null) {
+                views.setTextViewText(R.id.widget_city, context.getString(R.string.widget_weather_pending))
+                return
+            }
+            val code = snapshot.code ?: 3
+            views.setImageViewResource(R.id.widget_weather_icon, iconRes(code, snapshot.isDay))
+            views.setTextViewText(R.id.widget_temp, context.getString(R.string.widget_temp_value, snapshot.temp))
+            val condition = context.getString(conditionRes(code))
+            val city = snapshot.city?.takeIf { it.isNotBlank() }
+            views.setTextViewText(
+                R.id.widget_city,
+                if (city != null) context.getString(R.string.widget_city_condition, city, condition) else condition,
+            )
+            snapshot.windKmh?.let { wind ->
+                views.setTextViewText(R.id.widget_wind, context.getString(R.string.widget_wind_value, wind))
+            }
+            snapshot.humidity?.let { humidity ->
+                views.setTextViewText(R.id.widget_humidity, context.getString(R.string.widget_humidity_value, humidity))
+            }
         }
 
         /** Redessine tous les widgets posés (appelé par le worker après météo). */
@@ -80,6 +102,15 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, AssistantWidgetProvider::class.java))
             for (id in ids) manager.updateAppWidget(id, render(context))
+        }
+
+        /** Service de localisation système actif (réseau ou GPS) ? */
+        fun isLocationServiceOn(context: Context): Boolean {
+            val manager = context.getSystemService(LocationManager::class.java) ?: return false
+            return runCatching {
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ||
+                    manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            }.getOrDefault(false)
         }
 
         /** Icône vectorielle premium selon le code WMO et le moment de la journée. */

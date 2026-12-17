@@ -138,6 +138,7 @@
     <string name="widget_assistant_description">Assistant vocal IA, heure locale et météo en direct sur l\'écran d\'accueil : appels, SMS, contacts, recherche internet.</string>
     <string name="widget_assistant_hint">Touchez pour parler</string>
     <string name="widget_weather_enable">Activer la météo</string>
+    <string name="widget_gps_enable">Activer le GPS pour la vraie position</string>
     <string name="widget_weather_pending">Météo…</string>
     <string name="widget_weather_placeholder">—°</string>
     <string name="widget_temp_value">%1$d°</string>
