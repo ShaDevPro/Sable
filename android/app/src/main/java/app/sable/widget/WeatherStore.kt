@@ -24,6 +24,43 @@ object WeatherStore {
 
     private const val FILE = "assistant_widget"
 
+    /**
+     * Ville choisie par l'utilisateur dans la recherche du widget : prime sur
+     * la géolocalisation IP quand le service de localisation est coupé, et
+     * sert de repli fiable quand aucun fix n'est disponible.
+     */
+    data class ManualPlace(
+        val city: String,
+        val latitude: Double,
+        val longitude: Double,
+    )
+
+    fun loadManual(context: Context): ManualPlace? {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val city = prefs.getString(KEY_MANUAL_CITY, null)?.trim().orEmpty()
+        if (city.isEmpty()) return null
+        val latitude = Double.fromBits(prefs.getLong(KEY_MANUAL_LAT, 0L))
+        val longitude = Double.fromBits(prefs.getLong(KEY_MANUAL_LON, 0L))
+        if (latitude == 0.0 && longitude == 0.0) return null
+        return ManualPlace(city, latitude, longitude)
+    }
+
+    fun saveManual(context: Context, place: ManualPlace) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY_MANUAL_CITY, place.city)
+            .putLong(KEY_MANUAL_LAT, place.latitude.toRawBits())
+            .putLong(KEY_MANUAL_LON, place.longitude.toRawBits())
+            .apply()
+    }
+
+    fun clearManual(context: Context) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .remove(KEY_MANUAL_CITY)
+            .remove(KEY_MANUAL_LAT)
+            .remove(KEY_MANUAL_LON)
+            .apply()
+    }
+
     fun load(context: Context): Snapshot {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         return Snapshot(
@@ -66,4 +103,7 @@ object WeatherStore {
     private const val KEY_RAIN = "rain_prob"
     private const val KEY_CITY = "city"
     private const val KEY_UPDATED = "updated_at"
+    private const val KEY_MANUAL_CITY = "manual_city"
+    private const val KEY_MANUAL_LAT = "manual_lat"
+    private const val KEY_MANUAL_LON = "manual_lon"
 }

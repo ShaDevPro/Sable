@@ -90,6 +90,60 @@ object WeatherClient {
         return IpPlace(latitude, longitude, json.optString("city").trim().takeIf { it.isNotBlank() })
     }
 
+    /** Résultat de recherche de ville (Nominatim) proposé à l'utilisateur. */
+    data class CityResult(
+        val name: String,
+        val region: String?,
+        val country: String?,
+        val latitude: Double,
+        val longitude: Double,
+    )
+
+    /**
+     * Recherche de ville par le geocodage Nominatim (OSM, sans clé) : alimente
+     * le choix manuel de localisation du widget quand la position IP est trop
+     * éloignée. Appel bloquant : à lancer depuis un thread de fond. Chaque
+     * requête porte un User-Agent conforme aux règles d'usage.
+     */
+    fun searchCity(query: String, localeTag: String): List<CityResult> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+        val url = "https://nominatim.openstreetmap.org/search" +
+            "?q=${URLEncoder.encode(trimmed, "UTF-8")}" +
+            "&format=jsonv2&limit=5&addressdetails=1" +
+            "&accept-language=${URLEncoder.encode(localeTag, "UTF-8")}"
+        val body = httpGet(url) ?: return emptyList()
+        val array = runCatching { org.json.JSONArray(body) }.getOrNull()
+            ?: return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val latitude = item.optDouble("lat", Double.NaN)
+                val longitude = item.optDouble("lon", Double.NaN)
+                if (latitude.isNaN() || longitude.isNaN()) continue
+                val address = item.optJSONObject("address")
+                val name = listOfNotNull(
+                    address?.optString("city")?.takeIf { it.isNotBlank() },
+                    address?.optString("town")?.takeIf { it.isNotBlank() },
+                    address?.optString("village")?.takeIf { it.isNotBlank() },
+                    address?.optString("municipality")?.takeIf { it.isNotBlank() },
+                    address?.optString("county")?.takeIf { it.isNotBlank() },
+                    item.optString("name").takeIf { it.isNotBlank() },
+                    item.optString("display_name").substringBefore(","),
+                ).firstOrNull() ?: continue
+                add(
+                    CityResult(
+                        name = name,
+                        region = address?.optString("state")?.takeIf { it.isNotBlank() && it != name },
+                        country = address?.optString("country")?.takeIf { it.isNotBlank() },
+                        latitude = latitude,
+                        longitude = longitude,
+                    ),
+                )
+            }
+        }.distinctBy { it.name.lowercase() to it.country }
+    }
+
     private data class Conditions(
         val temp: Int,
         val code: Int,

@@ -601,7 +601,6 @@ abstract class SableDatabase : RoomDatabase() {
                         "`createdAt` INTEGER NOT NULL, " +
                         "`done` INTEGER NOT NULL)",
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_engagements_dueAt` ON `engagements` (`dueAt`)")
             }
         }
 
@@ -624,7 +623,6 @@ abstract class SableDatabase : RoomDatabase() {
                         "`createdAt` INTEGER NOT NULL, " +
                         "`done` INTEGER NOT NULL)",
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_engagements_dueAt` ON `engagements` (`dueAt`)")
             }
         }
 

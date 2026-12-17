@@ -165,7 +165,7 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             PendingIntent.getActivity(
                 context,
                 REQUEST_WEATHER,
-                Intent(context, WeatherPermissionActivity::class.java)
+                Intent(context, WeatherLocationActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )

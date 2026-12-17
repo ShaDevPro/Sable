@@ -210,6 +210,13 @@
             android:exported="false"
             android:theme="@style/Theme.DualPhone.AssistantOverlay" />
 
+        <!-- Réglage de la position du widget météo : GPS ou ville choisie. -->
+        <activity
+            android:name=".feature.widget.WeatherLocationActivity"
+            android:exported="false"
+            android:label="@string/widget_location_title"
+            android:theme="@style/Theme.DualPhone" />
+
         <!-- Appels délégués par Sable : réservé aux APK de même signature. -->
         <receiver
             android:name=".feature.phone.SableCallReceiver"
