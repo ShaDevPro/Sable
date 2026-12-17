@@ -118,6 +118,7 @@
     <string name="notif_new_message">Nouveau message</string>
     <string name="notif_channel_messages">Messages</string>
     <string name="notif_channel_otp">Codes de vérification</string>
+    <string name="notif_channel_reminders">Rappels</string>
     <string name="notif_channel_unread_badge">Messages non lus</string>
     <string name="notif_unread_title">Messages non lus</string>
     <plurals name="notif_unread_count">
@@ -488,6 +489,15 @@
     <string name="ai_generating">Génération en cours…</string>
     <string name="ai_smart_replies_chip">✨ Suggestions IA</string>
     <string name="ai_security_check">Analyser avec l’IA (Vérifier arnaque)</string>
+    <string name="ai_translating">Traduction…</string>
+    <string name="ai_translation">Traduction</string>
+    <string name="reminders_title">Rappels</string>
+    <string name="settings_reminders_sub">Rendez-vous et échéances extraits de vos SMS</string>
+    <string name="reminders_empty">Aucun rappel pour l’instant. Sable détecte automatiquement les rendez-vous et échéances dans vos SMS.</string>
+    <string name="reminders_no_date">Aucune date détectée</string>
+    <string name="reminders_open_conversation">Ouvrir le SMS</string>
+    <string name="reminders_done">Fait</string>
+    <string name="engagement_notification_title">Rappel</string>
     <string name="ai_security_title">Analyse de sécurité &amp; détection d’arnaque</string>
     <string name="ai_custom_url_title">URL de l’endpoint personnalisé</string>
     <string name="ai_custom_url_hint">URL de base personnalisée optionnelle (ex. http://192.168.1.10:11434/v1 pour Ollama, LM Studio ou un proxy privé).</string>

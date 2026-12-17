@@ -140,6 +140,10 @@ fun RecentsBody(
         ) { index ->
             vm.setFilter(CallFilter.entries[index])
         }
+        if (ui.filter == CallFilter.MISSED) {
+            Spacer(Modifier.padding(2.dp))
+            MissedSummaryCard()
+        }
         Spacer(Modifier.padding(4.dp))
         when (val resource = ui.resource) {
             Resource.Loading -> Text(stringResource(R.string.call_connecting), modifier = Modifier.padding(24.dp))

@@ -15,12 +15,21 @@ import com.dualphone.app.core.common.NameOrder
 import com.dualphone.app.core.common.Resource
 import com.dualphone.app.core.common.ThemeMode
 import com.dualphone.app.core.common.UserPreferences
+import com.dualphone.app.core.common.ContactDraft
+import com.dualphone.app.core.common.EmailField
+import com.dualphone.app.core.common.PhoneField
+import com.dualphone.app.core.common.PhoneNumbers
+import com.dualphone.app.core.common.SaveResult
+import com.dualphone.app.core.common.draftIsSavable
+import com.dualphone.app.core.contacts.ContactDirectory
+import com.dualphone.app.core.contacts.PhoneIndexSource
 import com.dualphone.app.core.database.AllowedEntity
 import com.dualphone.app.core.database.AppDatabase
 import com.dualphone.app.core.database.BlockedCallEntity
 import com.dualphone.app.core.database.BlockedEntity
 import com.dualphone.app.core.database.CallerEntryEntity
 import com.dualphone.app.core.database.ContactSimEntity
+import com.dualphone.app.core.database.ContactSimStore
 import com.dualphone.app.core.database.FavoriteOrderEntity
 import com.dualphone.app.core.database.SpeedDialEntity
 import com.dualphone.app.core.prefs.PreferencesRepository
@@ -46,6 +55,8 @@ data class BackupOptions(
     val preferences: Boolean = true,
     val localData: Boolean = true,
     val callLog: Boolean = false,
+    /** Contacts gérés par l'app : désormais inclus dans le JSON chiffré (T8). */
+    val contacts: Boolean = true,
 )
 
 class BackupException(val code: String, cause: Throwable? = null) : Exception(code, cause)
@@ -56,12 +67,15 @@ class BackupManager @Inject constructor(
     private val database: AppDatabase,
     private val preferences: PreferencesRepository,
     private val callLog: CallLogSource,
+    private val directory: ContactDirectory,
+    private val index: PhoneIndexSource,
+    private val contactSims: ContactSimStore,
 ) {
     suspend fun exportJson(uri: Uri, passphrase: String?): Int =
         exportJson(uri, passphrase, BackupOptions())
 
     suspend fun exportJson(uri: Uri, passphrase: String?, options: BackupOptions): Int {
-        require(options.preferences || options.localData || options.callLog) {
+        require(options.preferences || options.localData || options.callLog || options.contacts) {
             "Select at least one backup section."
         }
         val root = JSONObject()
@@ -77,6 +91,11 @@ class BackupManager @Inject constructor(
             val local = encodeLocalData()
             root.put("localData", local.first)
             count += local.second
+        }
+        if (options.contacts) {
+            val contacts = encodeContacts()
+            root.put("contacts", contacts.first)
+            count += contacts.second
         }
         if (options.callLog) {
             if (!callLog.canRead()) throw BackupException(ERROR_PERMISSION)
@@ -111,7 +130,10 @@ class BackupManager @Inject constructor(
 
     suspend fun import(uri: Uri, passphrase: String?): Int = import(uri, passphrase, includeCallLog = true)
 
-    suspend fun import(uri: Uri, passphrase: String?, includeCallLog: Boolean): Int {
+    suspend fun import(uri: Uri, passphrase: String?, includeCallLog: Boolean): Int =
+        import(uri, passphrase, includeCallLog, includeContacts = true)
+
+    suspend fun import(uri: Uri, passphrase: String?, includeCallLog: Boolean, includeContacts: Boolean): Int {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw BackupException(ERROR_READ)
         val text = bytes.toString(Charsets.UTF_8)
@@ -127,6 +149,7 @@ class BackupManager @Inject constructor(
         try {
             root.objectOrNull("localData")?.let { restored += restoreLocalData(it) }
             if (includeCallLog) root.arrayOrNull("callLog")?.let { restored += restoreCallLog(it) }
+            if (includeContacts) root.arrayOrNull("contacts")?.let { restored += restoreContacts(it) }
             root.objectOrNull("preferences")?.let {
                 preferences.restore(decodePreferences(it))
                 restored++
@@ -298,6 +321,142 @@ class BackupManager @Inject constructor(
         return count
     }
 
+    /**
+     * Chantier T8 : contacts gérés par l'app (nom, numéros, e-mails, favoris,
+     * SIM par contact) sérialisés dans le JSON de sauvegarde chiffré.
+     */
+    private suspend fun encodeContacts(): Pair<JSONArray, Int> {
+        if (!directory.canRead()) throw BackupException(ERROR_PERMISSION)
+        val summaries = when (val resource = directory.observeSummaries().first()) {
+            is Resource.Ready -> resource.data
+            Resource.PermissionRequired -> throw BackupException(ERROR_PERMISSION)
+            is Resource.Error -> throw BackupException(ERROR_CONTACTS, IllegalStateException(resource.code))
+            Resource.Loading -> throw BackupException(ERROR_CONTACTS)
+        }
+        val array = JSONArray()
+        summaries.forEach { summary ->
+            val detail = directory.details(summary.id) ?: return@forEach
+            val phones = detail.phones.filter { it.value.isNotBlank() }
+            val emails = detail.emails.filter { it.value.isNotBlank() }
+            if (phones.isEmpty() && emails.isEmpty() &&
+                detail.summary.displayName.isBlank() &&
+                detail.summary.givenName.isBlank() && detail.summary.familyName.isBlank()
+            ) {
+                return@forEach
+            }
+            val sim = runCatching { contactSims.get(summary.id) }.getOrNull()
+            array.put(
+                JSONObject()
+                    .put("displayName", detail.summary.displayName)
+                    .put("givenName", detail.summary.givenName)
+                    .put("familyName", detail.summary.familyName)
+                    .put("organization", detail.summary.organization)
+                    .put("starred", detail.summary.starred)
+                    .put(
+                        "phones",
+                        JSONArray().apply {
+                            phones.forEach { phone ->
+                                put(
+                                    JSONObject()
+                                        .put("value", phone.value)
+                                        .put("type", phone.type)
+                                        .put("primary", phone.primary),
+                                )
+                            }
+                        },
+                    )
+                    .put(
+                        "emails",
+                        JSONArray().apply {
+                            emails.forEach { email ->
+                                put(JSONObject().put("value", email.value).put("type", email.type))
+                            }
+                        },
+                    )
+                    .put("sim", sim ?: JSONObject.NULL),
+            )
+        }
+        return array to array.length()
+    }
+
+    /** Restaure les contacts du JSON : dédoublonnage par numéro, puis favoris + SIM. */
+    private suspend fun restoreContacts(items: JSONArray): Int {
+        if (!directory.canWrite()) throw BackupException(ERROR_PERMISSION)
+        val parsed = items.objects()
+            .map { it to decodeContact(it) }
+            .filter { draftIsSavable(it.second) }
+        if (parsed.isEmpty()) return 0
+
+        val existingKeys = index.observe().first()
+            .mapTo(mutableSetOf()) { entry ->
+                PhoneNumbers.comparisonKey(entry.number).ifBlank { PhoneNumbers.digits(entry.number) }
+            }
+        data class PendingMeta(val draft: ContactDraft, val starred: Boolean, val sim: Int?)
+
+        val pending = mutableListOf<PendingMeta>()
+        var count = 0
+        parsed.forEach { (item, draft) ->
+            val keys = draft.phones.map { phone ->
+                PhoneNumbers.comparisonKey(phone.number).ifBlank { PhoneNumbers.digits(phone.number) }
+            }.filter(String::isNotEmpty)
+            // Dédoublonnage : un contact existant possède déjà l'un des numéros.
+            if (keys.isNotEmpty() && keys.any { it in existingKeys }) return@forEach
+            existingKeys.addAll(keys)
+            val sim = if (item.isNull("sim")) null else item.optInt("sim").takeIf { it >= 0 }
+            if (directory.save(draft) is SaveResult.Saved) {
+                pending += PendingMeta(draft, draft.starred, sim)
+                count++
+            }
+        }
+        if (pending.isEmpty()) return count
+
+        // Favoris + SIM : après insertion, on retrouve chaque nouveau contact par son numéro.
+        val freshByKey = index.observe().first()
+            .mapNotNull { entry ->
+                val key = PhoneNumbers.comparisonKey(entry.number).ifBlank { PhoneNumbers.digits(entry.number) }
+                if (key.isEmpty()) null else key to entry.contactId
+            }
+            .toMap()
+        pending.forEach { meta ->
+            val key = meta.draft.phones.firstOrNull { it.number.isNotBlank() }
+                ?.let { PhoneNumbers.comparisonKey(it.number).ifBlank { PhoneNumbers.digits(it.number) } }
+                ?: return@forEach
+            val contactId = freshByKey[key] ?: return@forEach
+            if (meta.starred) runCatching { directory.setStarred(contactId, true) }
+            meta.sim?.let { sim -> runCatching { contactSims.set(contactId, sim) } }
+        }
+        return count
+    }
+
+    private fun decodeContact(item: JSONObject): ContactDraft {
+        val phones = (item.optJSONArray("phones")?.objects().orEmpty()).map { phone ->
+            PhoneField(
+                number = phone.getString("value"),
+                type = phone.optInt("type", 2),
+                primary = phone.optBoolean("primary", false),
+            )
+        }.let { parsed ->
+            when {
+                parsed.isEmpty() -> listOf(PhoneField(primary = true))
+                parsed.none { it.primary } -> parsed.mapIndexed { idx, field ->
+                    if (idx == 0) field.copy(primary = true) else field
+                }
+                else -> parsed
+            }
+        }
+        val emails = (item.optJSONArray("emails")?.objects().orEmpty()).map { email ->
+            EmailField(value = email.getString("value"), type = email.optInt("type", 1))
+        }
+        return ContactDraft(
+            givenName = item.optString("givenName"),
+            familyName = item.optString("familyName"),
+            company = item.optString("organization"),
+            phones = phones,
+            emails = emails,
+            starred = item.optBoolean("starred", false),
+        )
+    }
+
     private fun encodePreferences(value: UserPreferences): JSONObject = JSONObject()
         .put("themeMode", value.themeMode.name)
         .put("language", value.language.name)
@@ -445,5 +604,6 @@ class BackupManager @Inject constructor(
         const val ERROR_READ = "read_failed"
         const val ERROR_WRITE = "write_failed"
         const val ERROR_CALL_LOG = "call_log_failed"
+        const val ERROR_CONTACTS = "contacts_failed"
     }
 }

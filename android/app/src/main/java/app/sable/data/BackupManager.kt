@@ -1,8 +1,12 @@
 package app.sable.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract
 import android.util.Base64
+import androidx.core.content.ContextCompat
 import app.sable.db.ConversationEntity
 import app.sable.db.MessageEntity
 import app.sable.db.SableDatabase
@@ -89,7 +93,48 @@ class BackupManager(
         }
         root.put("conversations", conversations)
         root.put("messages", messages)
+        // Annuaire : contacts système (nom ↔ numéro), pour consultation et restauration.
+        val contacts = JSONArray()
+        for (entry in systemContacts()) {
+            contacts.put(
+                JSONObject()
+                    .put("address", entry.first)
+                    .put("name", entry.second),
+            )
+        }
+        root.put("contacts", contacts)
         return root
+    }
+
+    private fun systemContacts(): List<Pair<String, String>> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptyList()
+        }
+        return runCatching {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ),
+                null,
+                null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val seen = LinkedHashMap<String, String>()
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex)?.trim().orEmpty()
+                    val number = cursor.getString(numberIndex)?.trim().orEmpty()
+                    if (name.isBlank() || number.isBlank()) continue
+                    seen.putIfAbsent(number, name)
+                }
+                seen.map { it.key to it.value }
+            } ?: emptyList()
+        }.getOrDefault(emptyList())
     }
 
     private suspend fun importJson(text: String): Int {

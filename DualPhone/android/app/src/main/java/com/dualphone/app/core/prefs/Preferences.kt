@@ -63,6 +63,7 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
     suspend fun setBlockUnknown(value: Boolean) =
         setBlockMode(if (value) BlockMode.BLOCK_UNKNOWN else BlockMode.BLACKLIST)
     suspend fun setBlockMode(mode: BlockMode) = store.edit { it[Keys.BLOCK_MODE] = mode.name }
+    suspend fun setBlockSuspicious(value: Boolean) = store.edit { it[Keys.BLOCK_SUSPICIOUS] = value }
     suspend fun setSilentWindow(enabled: Boolean, startMin: Int, endMin: Int) = store.edit {
         it[Keys.SILENT_ENABLED] = enabled
         it[Keys.SILENT_START] = startMin.coerceIn(0, 24 * 60 - 1)
@@ -89,6 +90,7 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         if (preferences.preferredSubscriptionId == null) it.remove(Keys.PREFERRED_SIM)
         else it[Keys.PREFERRED_SIM] = preferences.preferredSubscriptionId
         it[Keys.BLOCK_MODE] = preferences.blockMode.name
+        it[Keys.BLOCK_SUSPICIOUS] = preferences.blockSuspicious
         it[Keys.SILENT_ENABLED] = preferences.silentEnabled
         it[Keys.SILENT_START] = preferences.silentStartMin.coerceIn(0, 24 * 60 - 1)
         it[Keys.SILENT_END] = preferences.silentEndMin.coerceIn(0, 24 * 60 - 1)
@@ -136,6 +138,7 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         preferredSubscriptionId = this[Keys.PREFERRED_SIM],
         blockMode = decodeBlockMode(this[Keys.BLOCK_MODE])
             ?: if (this[Keys.BLOCK_UNKNOWN] == true) BlockMode.BLOCK_UNKNOWN else BlockMode.BLACKLIST,
+        blockSuspicious = this[Keys.BLOCK_SUSPICIOUS] ?: false,
         silentEnabled = this[Keys.SILENT_ENABLED] ?: false,
         silentStartMin = this[Keys.SILENT_START] ?: 22 * 60,
         silentEndMin = this[Keys.SILENT_END] ?: 7 * 60,
@@ -160,6 +163,7 @@ class PreferencesRepository(private val store: DataStore<Preferences>) {
         val PREFERRED_SIM = intPreferencesKey("preferred_sim")
         val BLOCK_UNKNOWN = booleanPreferencesKey("block_unknown")
         val BLOCK_MODE = stringPreferencesKey("block_mode")
+        val BLOCK_SUSPICIOUS = booleanPreferencesKey("block_suspicious")
         val SILENT_ENABLED = booleanPreferencesKey("silent_enabled")
         val SILENT_START = intPreferencesKey("silent_start_min")
         val SILENT_END = intPreferencesKey("silent_end_min")
@@ -225,6 +229,8 @@ object BlockPolicyCache {
     @Volatile var blockedKeys: Set<String> = emptySet()
     @Volatile var allowedKeys: Set<String> = emptySet()
     @Volatile var mode: BlockMode = BlockMode.BLACKLIST
+    /** Politique « Bloquer les appels suspects » : lue depuis les réglages de blocage. */
+    @Volatile var blockSuspicious: Boolean = false
     @Volatile var silentEnabled: Boolean = false
     @Volatile var silentStartMin: Int = 22 * 60
     @Volatile var silentEndMin: Int = 7 * 60
@@ -248,7 +254,12 @@ object BlockPolicyCache {
     }
 
     /** Applique la politique courante à un appel entrant (screening toujours actif ici). */
-    fun decide(number: String?, inContacts: Boolean, nowMillis: Long = System.currentTimeMillis()): BlockAction {
+    fun decide(
+        number: String?,
+        inContacts: Boolean,
+        suspicious: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): BlockAction {
         val window = silentWindowOrNull()
         return blockDecision(
             number = number,
@@ -260,12 +271,14 @@ object BlockPolicyCache {
             silentStartMin = window?.first,
             silentEndMin = window?.second,
             nowMin = nowMinuteOfDay(nowMillis),
+            suspicious = suspicious && blockSuspicious,
         )
     }
 
     /** Motif de blocage lisible, journalisé pour la page dédiée aux appels bloqués. */
-    fun reasonFor(number: String?, mode: BlockMode): String {
+    fun reasonFor(number: String?, mode: BlockMode, suspicious: Boolean = false): String {
         if (BlockPolicyCache.isBlockedNumber(number)) return "BLACKLIST"
+        if (suspicious) return "SUSPICIOUS"
         return when (mode) {
             BlockMode.WHITELIST -> "WHITELIST"
             BlockMode.CONTACTS_ONLY, BlockMode.BLOCK_UNKNOWN -> "UNKNOWN"

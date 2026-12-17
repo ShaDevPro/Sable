@@ -3,6 +3,7 @@ package com.dualphone.app.feature.phone
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.telecom.Call
@@ -11,6 +12,8 @@ import android.telecom.CallScreeningService
 import android.telecom.InCallService
 import android.widget.Toast
 import com.dualphone.app.R
+import com.dualphone.app.core.callerid.CallerIdResolver
+import com.dualphone.app.core.callerid.STRONG_SPAM_SCORE
 import com.dualphone.app.core.common.AudioRouteKind
 import com.dualphone.app.core.common.BlockAction
 import com.dualphone.app.core.common.PhoneNumbers
@@ -28,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 @AndroidEntryPoint
 class DualPhoneInCallService : InCallService(), CallControls {
@@ -187,12 +191,28 @@ class DualPhoneInCallService : InCallService(), CallControls {
 class DualCallScreeningService : CallScreeningService() {
     @Inject lateinit var contacts: PhoneIndexSource
     @Inject lateinit var blockedCalls: BlockedCallStore
+    @Inject lateinit var callerId: CallerIdResolver
 
     override fun onScreenCall(details: Call.Details) {
         val number = details.handle?.schemeSpecificPart
         val known = if (number.isNullOrBlank()) false else runBlocking { contacts.lookup(number).first != null }
+        // Politique « Bloquer les appels suspects » : score spam fort du numéro
+        // (préfixes démarchage, STIR failed, flag Sable, marquage manuel).
+        val verifStatus = if (Build.VERSION.SDK_INT >= 30) details.callerNumberVerificationStatus else 0
+        val suspicious = if (!BlockPolicyCache.blockSuspicious || number.isNullOrBlank()) {
+            false
+        } else {
+            try {
+                val score = runBlocking {
+                    withTimeoutOrNull(SPAM_SCORE_TIMEOUT_MS) { callerId.spamScore(number, verifStatus) }
+                }
+                score != null && score >= STRONG_SPAM_SCORE
+            } catch (_: Exception) {
+                false
+            }
+        }
         val action = try {
-            BlockPolicyCache.decide(number, known)
+            BlockPolicyCache.decide(number, known, suspicious)
         } catch (_: Exception) {
             BlockAction.NOT_ENFORCED
         }
@@ -203,7 +223,7 @@ class DualCallScreeningService : CallScreeningService() {
                     blockedCalls.record(
                         number = number.orEmpty(),
                         name = runCatching { contacts.lookup(number.orEmpty()).first }.getOrNull(),
-                        reason = BlockPolicyCache.reasonFor(number, BlockPolicyCache.mode),
+                        reason = BlockPolicyCache.reasonFor(number, BlockPolicyCache.mode, suspicious),
                     )
                 }
             }
@@ -219,6 +239,9 @@ class DualCallScreeningService : CallScreeningService() {
     companion object {
         /** Écriture du journal des appels bloqués hors du thread du screening. */
         private val recordScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** Bornes du calcul de score spam : ne jamais retarder le screening. */
+        private const val SPAM_SCORE_TIMEOUT_MS = 900L
     }
 }
 

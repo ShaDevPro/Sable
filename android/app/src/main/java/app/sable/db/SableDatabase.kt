@@ -164,6 +164,42 @@ data class BlockedEntity(
     val createdAt: Long,
 )
 
+/** Engagement extrait d'un SMS : rendez-vous, rappel, adresse à retenir. */
+@Entity(tableName = "engagements")
+data class EngagementEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: Long,
+    val address: String,
+    val title: String,
+    val dueAt: Long,
+    val createdAt: Long,
+    val done: Boolean = false,
+)
+
+@Dao
+interface EngagementDao {
+    @Query("SELECT * FROM engagements WHERE done = 0 ORDER BY dueAt ASC")
+    fun observePending(): Flow<List<EngagementEntity>>
+
+    @Query("SELECT * FROM engagements WHERE done = 0 AND dueAt > 0")
+    suspend fun pending(): List<EngagementEntity>
+
+    @Query("SELECT * FROM engagements WHERE conversationId = :conversationId AND done = 0 ORDER BY dueAt ASC")
+    fun observeForConversation(conversationId: Long): Flow<List<EngagementEntity>>
+
+    @Query("SELECT COUNT(*) FROM engagements WHERE conversationId = :conversationId AND title = :title AND dueAt = :dueAt")
+    suspend fun countDuplicate(conversationId: Long, title: String, dueAt: Long): Int
+
+    @Insert
+    suspend fun insert(entity: EngagementEntity): Long
+
+    @Query("UPDATE engagements SET done = 1 WHERE id = :id")
+    suspend fun complete(id: Long)
+
+    @Query("DELETE FROM engagements WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
 @Entity(tableName = "rules")
 data class RuleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -522,8 +558,9 @@ interface RuleDao {
         TemplateEntity::class,
         BlockedEntity::class,
         RuleEntity::class,
+        EngagementEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class SableDatabase : RoomDatabase() {
@@ -535,6 +572,7 @@ abstract class SableDatabase : RoomDatabase() {
     abstract fun templates(): TemplateDao
     abstract fun blocked(): BlockedDao
     abstract fun rules(): RuleDao
+    abstract fun engagements(): EngagementDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -551,9 +589,25 @@ abstract class SableDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `engagements` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`conversationId` INTEGER NOT NULL, " +
+                        "`address` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`dueAt` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`done` INTEGER NOT NULL DEFAULT 0)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_engagements_dueAt` ON `engagements` (`dueAt`)")
+            }
+        }
+
         fun create(context: Context): SableDatabase =
             Room.databaseBuilder(context, SableDatabase::class.java, "sable.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 // Plus de perte de données silencieuse sur montée de version : une migration manquante
                 // doit être écrite explicitement. Seule une rétrogradation (APK antérieur) reste destructive.
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)

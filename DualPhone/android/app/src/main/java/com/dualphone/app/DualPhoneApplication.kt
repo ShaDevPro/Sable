@@ -47,6 +47,7 @@ class DualPhoneApplication : Application() {
             appearance.apply(snapshot.themeMode)
             locales.apply(snapshot.language)
             BlockPolicyCache.blockUnknown = snapshot.blockUnknown
+            BlockPolicyCache.blockSuspicious = snapshot.blockSuspicious
         }
         contentResolver.registerContentObserver(
             CompanionBridge.APPEARANCE_URI,
@@ -73,6 +74,7 @@ class DualPhoneApplication : Application() {
         scope.launch(Dispatchers.Main.immediate) {
             preferences.preferences.collect {
                 BlockPolicyCache.blockUnknown = it.blockUnknown
+                BlockPolicyCache.blockSuspicious = it.blockSuspicious
                 appearance.apply(it.themeMode)
                 locales.apply(it.language)
             }

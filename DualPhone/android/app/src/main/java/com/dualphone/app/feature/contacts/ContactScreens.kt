@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
@@ -144,6 +145,8 @@ import com.dualphone.app.feature.phone.ContactListViewModel
 import com.dualphone.app.feature.phone.ImportViewModel
 import com.dualphone.app.feature.phone.SimPickerHost
 import com.dualphone.app.feature.phone.CallKindIcon
+import com.dualphone.app.feature.phone.CallNoteDialog
+import com.dualphone.app.core.database.CallNoteEntity
 import com.dualphone.app.feature.phone.CopyrightFooter
 import com.dualphone.app.feature.phone.callKindColor
 import com.dualphone.app.feature.phone.copyPlain
@@ -825,6 +828,100 @@ private fun ContactQuickAction(icon: ImageVector, label: String, onClick: () -> 
     }
 }
 
+/** Chantier T7 : notes post-appel rattachées au contact, avec ajout (texte ou dictée) et rappel. */
+@Composable
+private fun ContactCallNotesCard(
+    number: String,
+    name: String,
+    notes: List<CallNoteEntity>,
+    onAdd: (String, String, Long?) -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    if (number.isBlank() && notes.isEmpty()) return
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Notes,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.call_notes_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (number.isNotBlank()) {
+                    TextButton(onClick = { showDialog = true }) {
+                        Text(stringResource(R.string.call_note_add))
+                    }
+                }
+            }
+            if (notes.isEmpty()) {
+                Text(
+                    stringResource(R.string.call_notes_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                notes.forEachIndexed { index, note ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                        )
+                    }
+                    Column {
+                        Text(
+                            note.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                relativeLabel(System.currentTimeMillis(), note.createdAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { onDelete(note.id) }) {
+                                Text(
+                                    stringResource(R.string.action_delete),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showDialog) {
+        CallNoteDialog(
+            number = number,
+            name = name,
+            onDismiss = { showDialog = false },
+            onSave = { note, reminderDelay ->
+                showDialog = false
+                onAdd(number, note, reminderDelay)
+            },
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactDetailViewModel = hiltViewModel()) {
@@ -832,6 +929,7 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
     val calls by vm.calls.collectAsStateWithLifecycle()
     val preferred by vm.preferredSim.collectAsStateWithLifecycle()
     val sims by vm.simLines.collectAsStateWithLifecycle()
+    val callNotes by vm.notes.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     var qr by remember { mutableStateOf(false) }
@@ -982,6 +1080,15 @@ fun ContactDetailScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: ContactD
                         }
                     }
                 }
+            }
+            item(key = "contact_call_notes") {
+                ContactCallNotesCard(
+                    number = orderedPhones.firstOrNull()?.value.orEmpty(),
+                    name = contact.summary.displayName,
+                    notes = callNotes,
+                    onAdd = { number, note, reminderDelay -> vm.saveNote(number, note, reminderDelay) },
+                    onDelete = vm::deleteNote,
+                )
             }
             itemsIndexed(orderedPhones, key = { index, phone -> "phone:$index:${phone.value}:${phone.type}" }) { _, phone ->
                 val isLastUsed = lastUsedKey != null && PhoneNumbers.comparisonKey(phone.value) == lastUsedKey

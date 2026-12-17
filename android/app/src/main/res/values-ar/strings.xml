@@ -118,6 +118,7 @@
     <string name="notif_new_message">رسالة جديدة</string>
     <string name="notif_channel_messages">الرسائل</string>
     <string name="notif_channel_otp">رموز التحقق</string>
+    <string name="notif_channel_reminders">التذكيرات</string>
     <string name="notif_channel_unread_badge">الرسائل غير المقروءة</string>
     <string name="notif_unread_title">الرسائل غير المقروءة</string>
     <plurals name="notif_unread_count">
@@ -500,6 +501,15 @@
     <string name="ai_generating">جارٍ التوليد…</string>
     <string name="ai_smart_replies_chip">✨ اقتراحات ذكية</string>
     <string name="ai_security_check">فحص الرسالة بالذكاء الاصطناعي</string>
+    <string name="ai_translating">جارٍ الترجمة…</string>
+    <string name="ai_translation">الترجمة</string>
+    <string name="reminders_title">التذكيرات</string>
+    <string name="settings_reminders_sub">المواعيد والمهل المستخرجة من رسائلك</string>
+    <string name="reminders_empty">لا توجد تذكيرات بعد. يكتشف سابل المواعيد والمهل في رسائلك تلقائياً.</string>
+    <string name="reminders_no_date">لم يتم العثور على تاريخ</string>
+    <string name="reminders_open_conversation">فتح الرسالة</string>
+    <string name="reminders_done">تم</string>
+    <string name="engagement_notification_title">تذكير</string>
     <string name="ai_security_title">تحليل الأمان وكشف الاحتيال</string>
     <string name="ai_custom_url_title">رابط نقطة النهاية المخصصة</string>
     <string name="ai_custom_url_hint">رابط مخصص اختياري (مثل http://192.168.1.10:11434/v1 لـ Ollama أو خادم محلي).</string>

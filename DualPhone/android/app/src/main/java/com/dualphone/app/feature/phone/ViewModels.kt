@@ -63,6 +63,8 @@ import com.dualphone.app.core.database.BlockedCallEntity
 import com.dualphone.app.core.database.BlockedCallStore
 import com.dualphone.app.core.database.BlockedEntity
 import com.dualphone.app.core.database.AllowedEntity
+import com.dualphone.app.core.database.CallNoteEntity
+import com.dualphone.app.core.database.CallNoteStore
 import com.dualphone.app.core.database.CallerDirectoryStore
 import com.dualphone.app.core.database.CallerEntryEntity
 import com.dualphone.app.core.database.ContactSimStore
@@ -93,6 +95,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONException
@@ -150,6 +154,9 @@ class ShellViewModel @Inject constructor(
             ),
         )
     }
+
+    /** Politique « Bloquer les appels suspects » : score spam fort rejeté au screening. */
+    fun setBlockSuspicious(value: Boolean) = viewModelScope.launch { prefs.setBlockSuspicious(value) }
 
     /** Plage horaire « silencieuse » : la politique ne s'applique qu'à l'intérieur. */
     fun setSilentWindow(enabled: Boolean, startMin: Int, endMin: Int) = viewModelScope.launch {
@@ -315,8 +322,14 @@ class RecentsViewModel @Inject constructor(
     private val callerDirectoryStore: CallerDirectoryStore,
     private val callerId: CallerIdResolver,
     private val prefs: PreferencesRepository,
+    private val callNotes: CallNoteStore,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     val callerDirectory: StateFlow<Map<String, CallerEntryEntity>> = callerDirectoryStore.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Notes post-appel indexées par clé de numéro (chantier T7). */
+    val notesByNumber: StateFlow<Map<String, List<CallNoteEntity>>> = callNotes.observeByNumber()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val contactByNumber: StateFlow<Map<String, PhoneIndexEntry>> = index.observe()
         .map { entries ->
@@ -368,6 +381,17 @@ class RecentsViewModel @Inject constructor(
     }
 
     fun refresh() = log.refresh()
+
+    /** Chantier T7 : enregistre une note post-appel (+ rappel optionnel). */
+    fun saveNote(number: String, note: String, reminderDelayMs: Long? = null) = viewModelScope.launch {
+        if (note.isNotBlank()) callNotes.save(number, note)
+        if (reminderDelayMs != null) {
+            CallReminderScheduler.schedule(appContext, number, null, reminderDelayMs)
+        }
+    }
+
+    /** Chantier T7 : supprime une note post-appel. */
+    fun deleteNote(id: Long) = viewModelScope.launch { callNotes.remove(id) }
 
     suspend fun findContactId(number: String): Long? =
         findContact(number)?.contactId
@@ -677,12 +701,30 @@ class ContactDetailViewModel @Inject constructor(
     private val sims: ContactSimStore,
     private val blocks: BlockDirectory,
     private val prefs: PreferencesRepository,
+    private val callNotes: CallNoteStore,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     private val contactId: Long = saved.get<String>("id")?.toLongOrNull() ?: -1L
     private val _details = MutableStateFlow<ContactDetails?>(null)
     val details: StateFlow<ContactDetails?> = _details
     val calls = log.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Resource.Loading)
     val simLines = telecom.observeSims().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Notes post-appel du contact, toutes lignes confondues (chantier T7). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val notes: StateFlow<List<CallNoteEntity>> = _details
+        .flatMapLatest { detail ->
+            val keys = detail?.phones
+                ?.mapNotNull { phone -> PhoneNumbers.comparisonKey(phone.value).takeIf(String::isNotEmpty) }
+                ?.toSet()
+                ?: emptySet()
+            if (keys.isEmpty()) {
+                kotlinx.coroutines.flow.flowOf(emptyList())
+            } else {
+                callNotes.observe().map { rows -> rows.filter { it.normalized in keys } }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private val _preferred = MutableStateFlow<Int?>(null)
     val preferredSim: StateFlow<Int?> = _preferred
     private val _messages = MutableSharedFlow<UserMessage>(extraBufferCapacity = 1)
@@ -713,6 +755,17 @@ class ContactDetailViewModel @Inject constructor(
         _preferred.value = subId
     }
     fun remove() = viewModelScope.launch { directory.delete(listOf(contactId)) }
+
+    /** Chantier T7 : enregistre une note post-appel (+ rappel optionnel). */
+    fun saveNote(number: String, note: String, reminderDelayMs: Long?) = viewModelScope.launch {
+        if (note.isNotBlank()) callNotes.save(number, note)
+        if (reminderDelayMs != null) {
+            CallReminderScheduler.schedule(appContext, number, null, reminderDelayMs)
+        }
+    }
+
+    /** Chantier T7 : supprime une note post-appel. */
+    fun deleteNote(id: Long) = viewModelScope.launch { callNotes.remove(id) }
     fun block(number: String) = viewModelScope.launch {
         telecom.blockNumber(number, blocks)
         _messages.emit(UserMessage.BLOCKED)
@@ -824,6 +877,8 @@ private fun ContactDetails.toDraft() = ContactDraft(
 @HiltViewModel
 class InCallViewModel @Inject constructor(
     private val session: InCallSession,
+    private val callNotes: CallNoteStore,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     val snapshot = session.snapshot
     val ticker = kotlinx.coroutines.flow.flow {
@@ -832,6 +887,14 @@ class InCallViewModel @Inject constructor(
             delay(1000)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), System.currentTimeMillis())
+
+    /** Chantier T7 : enregistre une note post-appel et programme le rappel demandé. */
+    fun saveCallNote(number: String, note: String, reminderDelayMs: Long?) = viewModelScope.launch {
+        if (note.isNotBlank()) callNotes.save(number, note)
+        if (reminderDelayMs != null) {
+            CallReminderScheduler.schedule(appContext, number, null, reminderDelayMs)
+        }
+    }
 
     fun answer() = session.answer()
     fun reject() = session.reject()
@@ -1107,8 +1170,8 @@ class BackupViewModel @Inject constructor(
         backup.exportJson(uri, passphrase, options)
     }
 
-    fun import(uri: Uri, passphrase: String?, includeCallLog: Boolean) = run {
-        backup.import(uri, passphrase, includeCallLog)
+    fun import(uri: Uri, passphrase: String?, includeCallLog: Boolean, includeContacts: Boolean = true) = run {
+        backup.import(uri, passphrase, includeCallLog, includeContacts)
     }
 
     private fun run(operation: suspend () -> Int) = viewModelScope.launch {

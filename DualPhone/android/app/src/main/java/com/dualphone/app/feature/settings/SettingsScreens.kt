@@ -1552,6 +1552,27 @@ private fun androidx.compose.foundation.lazy.LazyListScope.policyTab(
     item {
         SettingsCard {
             SettingsCardHeader(
+                title = stringResource(R.string.block_suspicious_title),
+                icon = Icons.Filled.Security,
+                tint = Color(0xFFB71C1C),
+            )
+            PremiumSettingItem(
+                title = stringResource(R.string.block_suspicious_title),
+                subtitle = stringResource(R.string.block_suspicious_help),
+                icon = Icons.Filled.Security,
+                iconTint = Color(0xFFB71C1C),
+                trailing = {
+                    Switch(
+                        checked = prefs.blockSuspicious,
+                        onCheckedChange = { shell.setBlockSuspicious(it) },
+                    )
+                },
+            )
+        }
+    }
+    item {
+        SettingsCard {
+            SettingsCardHeader(
                 title = stringResource(R.string.block_silent_title),
                 icon = Icons.Filled.Notifications,
                 tint = Color(0xFF1565C0),
@@ -1758,6 +1779,7 @@ private fun blockedReasonLabel(reason: String): String = stringResource(
         "BLACKLIST" -> R.string.blocked_reason_blacklist
         "WHITELIST" -> R.string.blocked_reason_whitelist
         "UNKNOWN" -> R.string.blocked_reason_unknown
+        "SUSPICIOUS" -> R.string.blocked_reason_suspicious
         else -> R.string.blocked_reason_policy
     },
 )

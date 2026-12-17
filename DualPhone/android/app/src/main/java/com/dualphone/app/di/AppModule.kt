@@ -15,6 +15,7 @@ import com.dualphone.app.core.contacts.PhoneIndexSource
 import com.dualphone.app.core.database.AppDatabase
 import com.dualphone.app.core.database.BlockDirectory
 import com.dualphone.app.core.database.BlockedCallStore
+import com.dualphone.app.core.database.CallNoteStore
 import com.dualphone.app.core.database.CallerDirectoryStore
 import com.dualphone.app.core.database.ContactSimStore
 import com.dualphone.app.core.database.FavoriteOrderStore
@@ -56,7 +57,7 @@ object AppModule {
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "dualphone.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
             .build()
 
     @Provides fun dao(db: AppDatabase): LocalDao = db.localDao()
@@ -68,6 +69,7 @@ object AppModule {
     fun blocks(dao: LocalDao, @ApplicationContext context: Context) = BlockDirectory(dao, context)
     @Provides @Singleton fun blockedCalls(dao: LocalDao) = BlockedCallStore(dao)
     @Provides @Singleton fun callerDirectory(dao: LocalDao) = CallerDirectoryStore(dao)
+    @Provides @Singleton fun callNotes(dao: LocalDao) = CallNoteStore(dao)
 
     @Provides @Singleton fun directory(repo: AndroidContactsRepository): ContactDirectory = repo
     @Provides @Singleton fun index(repo: AndroidContactsRepository): PhoneIndexSource = repo

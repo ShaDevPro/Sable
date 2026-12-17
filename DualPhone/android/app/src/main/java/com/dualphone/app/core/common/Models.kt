@@ -276,6 +276,8 @@ data class UserPreferences(
     val sortByFamily: Boolean = false,
     val preferredSubscriptionId: Int? = null,
     val blockMode: BlockMode = BlockMode.BLACKLIST,
+    /** Politique « Bloquer les appels suspects » : un score spam fort rejette l'appel au screening. */
+    val blockSuspicious: Boolean = false,
     val silentEnabled: Boolean = false,
     val silentStartMin: Int = 22 * 60,
     val silentEndMin: Int = 7 * 60,

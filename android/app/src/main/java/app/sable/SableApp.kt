@@ -6,6 +6,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import app.sable.ai.AiAssistant
+import app.sable.ai.AiPromptBuilder
 import app.sable.data.AiSettingsStore
 import app.sable.data.BackupManager
 import app.sable.data.CompanionContract
@@ -92,7 +93,10 @@ class SableApp : Application() {
             }
         }
         graph.messaging.start()
-        graph.scope.launch { seedTemplates() }
+        graph.scope.launch {
+            seedTemplates()
+            app.sable.worker.EngagementWorker.rescheduleAll(this@SableApp)
+        }
         val otp = PeriodicWorkRequestBuilder<OtpCleanupWorker>(1, TimeUnit.DAYS).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("otp-cleanup", ExistingPeriodicWorkPolicy.KEEP, otp)
     }
@@ -134,7 +138,15 @@ class AppGraph(context: Context) {
     val aiSettings = AiSettingsStore(app)
     val ai = AiAssistant()
     val backup = BackupManager(app, db)
-    val messaging = Messaging(app, db, settings, vault, scope)
+    val messaging = Messaging(app, db, settings, vault, scope, aiSecurityCheck = { address, body ->
+        // Vérification anti-spam asynchrone, uniquement quand le cloud IA est configuré.
+        if (!aiSettings.flow.first().cloudEnabled) {
+            null
+        } else {
+            val language = java.util.Locale.getDefault().displayLanguage
+            ai.complete(AiPromptBuilder.buildSecurityCheck(body.take(4_000), address, language))
+        }
+    })
     val intents = MutableStateFlow(0)
     var pendingConversationId: Long? = null
     var pendingRecipientAddress: String? = null

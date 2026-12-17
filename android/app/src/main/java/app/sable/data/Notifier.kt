@@ -31,7 +31,29 @@ class Notifier(private val context: Context) {
     fun ensureBaseChannels() {
         create(CHANNEL_MESSAGES, context.getString(R.string.notif_channel_messages), NotificationManager.IMPORTANCE_HIGH, null, false)
         create(CHANNEL_OTP, context.getString(R.string.notif_channel_otp), NotificationManager.IMPORTANCE_HIGH, null, false)
+        create(CHANNEL_REMINDERS, context.getString(R.string.notif_channel_reminders), NotificationManager.IMPORTANCE_HIGH, null, false)
         ensureUnreadBadgeChannel()
+    }
+
+    /** Rappel d'engagement extrait d'un SMS (rendez-vous, échéance…). */
+    fun notifyEngagement(engagementId: Long, conversationId: Long, title: String, address: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        ensureBaseChannels()
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.engagement_notification_title))
+            .setContentText(title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(title))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingActivity(conversationId, 42_000))
+            .build()
+        manager.notify((1_000_000L + engagementId).toInt(), notification)
     }
 
     fun updateUnreadBadge(unreadCount: Int, singleConversationId: Long? = null) {
@@ -302,6 +324,7 @@ class Notifier(private val context: Context) {
     companion object {
         const val CHANNEL_MESSAGES = "messages"
         const val CHANNEL_OTP = "otp"
+        const val CHANNEL_REMINDERS = "reminders"
         private const val CHANNEL_UNREAD_BADGE = "unread_badge_v2"
         private const val GROUP_MESSAGES = "sable_messages"
         private const val UNREAD_BADGE_NOTIFICATION_ID = 0x5341424C

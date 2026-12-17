@@ -109,4 +109,14 @@ object AiPromptBuilder {
             user = "Recent conversation:\n$context\n\nGenerate 3 short quick reply options:",
         )
     }
+
+    /** Traduction d'un SMS reçu vers la langue de l'appareil. */
+    fun buildMessageTranslation(messageText: String, targetLanguage: String): AiPrompt {
+        return AiPrompt(
+            system = "You are a precise SMS translator. Translate the user's SMS into $targetLanguage. " +
+                "Preserve the tone, keep names, numbers, links and addresses untouched. " +
+                "Return only the translation, without quotes, explanations or transliteration notes.",
+            user = messageText.take(4_000),
+        )
+    }
 }

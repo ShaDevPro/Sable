@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Call
@@ -422,6 +423,51 @@ fun InCallScreen(
                 else -> label
             }
             Text(localizedLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        // Chantier T7 : appel terminé → carte discrète « Ajouter une note » +
+        // rappel. Masquée pour les numéros restreints (rien à rattacher).
+        if (call.state == LiveCallState.DISCONNECTED && !call.restricted && call.number.isNotBlank()) {
+            var showNoteDialog by rememberSaveable(call.id) { mutableStateOf(false) }
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Notes,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        stringResource(R.string.call_note_card_prompt),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showNoteDialog = true }) {
+                        Text(stringResource(R.string.call_note_add))
+                    }
+                }
+            }
+            if (showNoteDialog) {
+                CallNoteDialog(
+                    number = call.number,
+                    name = call.displayName,
+                    onDismiss = { showNoteDialog = false },
+                    onSave = { note, reminderDelay ->
+                        showNoteDialog = false
+                        vm.saveCallNote(call.number, note, reminderDelay)
+                    },
+                )
+            }
         }
         if (call.isRemoteWaiting) {
             Spacer(Modifier.height(8.dp))

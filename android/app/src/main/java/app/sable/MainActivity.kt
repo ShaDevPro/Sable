@@ -41,6 +41,7 @@ import app.sable.ui.LabelsScreen
 import app.sable.ui.LockScreen
 import app.sable.ui.OnboardingScreen
 import app.sable.ui.PrivacyPolicyScreen
+import app.sable.ui.RemindersScreen
 import app.sable.ui.RulesScreen
 import app.sable.ui.SableTheme
 import app.sable.ui.ScheduledScreen
@@ -142,6 +143,12 @@ class MainActivity : AppCompatActivity() {
                                     )
                                 }
                                 composable("scheduled") { ScheduledScreen(onBack = { nav.popBackStack() }) }
+                                composable("reminders") {
+                                    RemindersScreen(
+                                        onBack = { nav.popBackStack() },
+                                        onOpen = { nav.navigate("chat/$it") },
+                                    )
+                                }
                                 composable("search") { SearchScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate("chat/$it") }) }
                                 }
                                 LaunchedEffect(intentGeneration) {

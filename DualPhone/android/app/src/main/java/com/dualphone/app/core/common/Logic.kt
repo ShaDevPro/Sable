@@ -646,6 +646,7 @@ fun blockDecision(
     silentStartMin: Int? = null,
     silentEndMin: Int? = null,
     nowMin: Int = 0,
+    suspicious: Boolean = false,
 ): BlockAction {
     if (PhoneNumbers.isEmergency(number)) return BlockAction.SKIP_EMERGENCY
     if (!screeningActive) return BlockAction.NOT_ENFORCED
@@ -657,6 +658,9 @@ fun blockDecision(
     val key = PhoneNumbers.comparisonKey(number)
     if (key.isNotEmpty() && blocked.any { PhoneNumbers.comparisonKey(it) == key || it == key }) return BlockAction.BLOCK
     if (key.isNotEmpty() && allowed.any { PhoneNumbers.comparisonKey(it) == key || it == key }) return BlockAction.ALLOW
+    // Politique « appels suspects » : un score spam fort rejette l'appel,
+    // après les exceptions d'urgence, de liste noire et de liste blanche.
+    if (suspicious) return BlockAction.BLOCK
     return when (mode) {
         BlockMode.WHITELIST -> BlockAction.BLOCK
         BlockMode.CONTACTS_ONLY, BlockMode.BLOCK_UNKNOWN ->

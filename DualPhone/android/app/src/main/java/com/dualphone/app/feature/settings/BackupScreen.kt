@@ -67,6 +67,7 @@ fun BackupScreen(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel(
     var includePreferences by remember { mutableStateOf(true) }
     var includeLocalData by remember { mutableStateOf(true) }
     var includeCallLog by remember { mutableStateOf(false) }
+    var includeContacts by remember { mutableStateOf(true) }
     var passphrase by remember { mutableStateOf("") }
     var showRestoreWarning by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Uri?>(null) }
@@ -74,33 +75,59 @@ fun BackupScreen(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel(
 
     val readPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         pendingExport?.let { uri ->
-            viewModel.export(uri, passphrase.takeIf(String::isNotBlank), BackupOptions(includePreferences, includeLocalData, includeCallLog))
+            viewModel.export(
+                uri,
+                passphrase.takeIf(String::isNotBlank),
+                BackupOptions(includePreferences, includeLocalData, includeCallLog, includeContacts),
+            )
             pendingExport = null
         }
     }
     val writePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         pendingImport?.let { uri ->
-            viewModel.import(uri, passphrase.takeIf(String::isNotBlank), includeCallLog)
+            viewModel.import(uri, passphrase.takeIf(String::isNotBlank), includeCallLog, includeContacts)
             pendingImport = null
         }
     }
     val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            if (includeCallLog && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-                pendingExport = uri
-                readPermission.launch(Manifest.permission.READ_CALL_LOG)
-            } else {
-                viewModel.export(uri, passphrase.takeIf(String::isNotBlank), BackupOptions(includePreferences, includeLocalData, includeCallLog))
+            val needCallLog = includeCallLog &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED
+            val needContacts = includeContacts &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
+            when {
+                needCallLog -> {
+                    pendingExport = uri
+                    readPermission.launch(Manifest.permission.READ_CALL_LOG)
+                }
+                needContacts -> {
+                    pendingExport = uri
+                    readPermission.launch(Manifest.permission.READ_CONTACTS)
+                }
+                else -> viewModel.export(
+                    uri,
+                    passphrase.takeIf(String::isNotBlank),
+                    BackupOptions(includePreferences, includeLocalData, includeCallLog, includeContacts),
+                )
             }
         }
     }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            if (includeCallLog && ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-                pendingImport = uri
-                writePermission.launch(Manifest.permission.WRITE_CALL_LOG)
-            } else {
-                viewModel.import(uri, passphrase.takeIf(String::isNotBlank), includeCallLog)
+            val needCallLogWrite = includeCallLog &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALL_LOG) != PackageManager.PERMISSION_GRANTED
+            val needContactsWrite = includeContacts &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED
+            when {
+                needCallLogWrite -> {
+                    pendingImport = uri
+                    writePermission.launch(Manifest.permission.WRITE_CALL_LOG)
+                }
+                needContactsWrite -> {
+                    pendingImport = uri
+                    writePermission.launch(Manifest.permission.WRITE_CONTACTS)
+                }
+                else -> viewModel.import(uri, passphrase.takeIf(String::isNotBlank), includeCallLog, includeContacts)
             }
         }
     }
@@ -151,6 +178,11 @@ fun BackupScreen(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel(
                     checked = includeCallLog,
                     onCheckedChange = { includeCallLog = it },
                 )
+                BackupCheckRow(
+                    label = stringResource(R.string.backup_contacts),
+                    checked = includeContacts,
+                    onCheckedChange = { includeContacts = it },
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Text(
                     stringResource(R.string.backup_contacts_note),
@@ -179,7 +211,8 @@ fun BackupScreen(onBack: () -> Unit, viewModel: BackupViewModel = hiltViewModel(
                 )
                 Button(
                     onClick = { createDocument.launch("DualPhone-backup.json") },
-                    enabled = !state.running && (includePreferences || includeLocalData || includeCallLog),
+                    enabled = !state.running &&
+                        (includePreferences || includeLocalData || includeCallLog || includeContacts),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
@@ -303,5 +336,6 @@ private fun errorString(code: String): Int = when (code) {
     BackupManager.ERROR_WRITE -> R.string.backup_error_write
     BackupManager.ERROR_VERSION -> R.string.backup_error_version
     BackupManager.ERROR_CALL_LOG -> R.string.backup_error_call_log
+    BackupManager.ERROR_CONTACTS -> R.string.backup_error_contacts
     else -> R.string.backup_error_invalid
 }

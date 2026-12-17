@@ -93,6 +93,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Palette
@@ -968,6 +969,8 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
     var showAiAssistant by remember { mutableStateOf(false) }
     var initialAiAction by remember { mutableStateOf<AiWritingAction?>(null) }
     var securityCheckMessage by remember { mutableStateOf<MessageEntity?>(null) }
+    var translations by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    var translatingIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var smartReplies by remember { mutableStateOf<List<String>>(emptyList()) }
     var loadingSmartReplies by remember { mutableStateOf(false) }
     var attachment by remember { mutableStateOf<Triple<ByteArray, String, String>?>(null) }
@@ -1557,7 +1560,14 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        MessageBubble(graph, message, settings.easternDigits, conv) { menuFor = message }
+                        MessageBubble(
+                            graph,
+                            message,
+                            settings.easternDigits,
+                            conv,
+                            translation = translations[message.id],
+                            translationPending = message.id in translatingIds,
+                        ) { menuFor = message }
                     }
                 }
             }
@@ -1827,6 +1837,36 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
                     ) {
                         securityCheckMessage = message
                         menuFor = null
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    SheetActionRow(
+                        icon = Icons.Filled.Translate,
+                        label = stringResource(
+                            if (message.id in translatingIds) R.string.ai_translating else R.string.ai_action_translate,
+                        ),
+                        tint = MaterialTheme.colorScheme.primary,
+                    ) {
+                        val messageId = message.id
+                        menuFor = null
+                        if (messageId !in translatingIds) {
+                            translatingIds = translatingIds + messageId
+                            scope.launch {
+                                val text = withContext(Dispatchers.IO) { graph.messaging.reveal(message) }
+                                val result = if (text.isBlank()) {
+                                    null
+                                } else {
+                                    runCatching {
+                                        graph.ai.complete(
+                                            AiPromptBuilder.buildMessageTranslation(text, Locale.getDefault().displayLanguage),
+                                        )
+                                    }.getOrNull()
+                                }
+                                if (!result.isNullOrBlank()) {
+                                    translations = translations + (messageId to result.trim())
+                                }
+                                translatingIds = translatingIds - messageId
+                            }
+                        }
                     }
                 }
                 urls.forEach { url ->
@@ -2526,6 +2566,8 @@ private fun MessageBubble(
     message: MessageEntity,
     eastern: Boolean,
     conversation: ConversationEntity,
+    translation: String? = null,
+    translationPending: Boolean = false,
     onLong: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -2813,6 +2855,68 @@ private fun MessageBubble(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                if (translationPending) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (mine) SentMessageText.copy(alpha = 0.15f)
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .padding(top = 8.dp, bottom = 4.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Translate,
+                                contentDescription = null,
+                                tint = if (mine) SentMessageText.copy(alpha = 0.85f) else MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                stringResource(R.string.ai_translating),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (mine) SentMessageText.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                translation?.takeIf { it.isNotBlank() }?.let { translated ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (mine) SentMessageText.copy(alpha = 0.15f)
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .padding(top = 8.dp, bottom = 4.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Translate,
+                                    contentDescription = stringResource(R.string.ai_translation),
+                                    tint = if (mine) SentMessageText.copy(alpha = 0.85f) else MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    stringResource(R.string.ai_translation),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (mine) SentMessageText.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                translated,
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                color = if (mine) SentMessageText else MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                 }
@@ -4105,6 +4209,7 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
                         SettingSubAction(R.string.rules_title, stringResource(R.string.settings_rules_sub), "rules", Icons.Filled.FilterList),
                         SettingSubAction(R.string.settings_block_list, stringResource(R.string.settings_screening_sub), "screening", Icons.Filled.Block),
                         SettingSubAction(R.string.scheduled_title, stringResource(R.string.settings_scheduled_sub), "scheduled", Icons.Filled.Schedule),
+                        SettingSubAction(R.string.reminders_title, stringResource(R.string.settings_reminders_sub), "reminders", Icons.Filled.NotificationsActive),
                     )
                     actions.forEachIndexed { index, item ->
                         if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
@@ -5954,6 +6059,120 @@ private fun categoryLabel(category: MessageCategory): Int = when (category) {
     MessageCategory.OTP -> R.string.cat_otp
     MessageCategory.PROMO -> R.string.cat_promo
     MessageCategory.ALERT -> R.string.cat_alert
+}
+
+/** Écran des rappels extraits des SMS : rendez-vous, échéances, à valider. */
+@Composable
+fun RemindersScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
+    val graph = LocalGraph.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val items by graph.db.engagements().observePending().collectAsState(initial = emptyList())
+    val dateFormat = remember {
+        java.time.format.DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", Locale.getDefault())
+    }
+    Scaffold(
+        topBar = { SimpleTop(stringResource(R.string.reminders_title), onBack) },
+        bottomBar = { CopyrightFooter() },
+    ) { padding ->
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(32.dp))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(stringResource(R.string.reminders_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(items, key = { it.id }) { engagement ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 2.dp,
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    engagement.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (engagement.dueAt > 0L) {
+                                    java.time.Instant.ofEpochMilli(engagement.dueAt)
+                                        .atZone(java.time.ZoneId.systemDefault())
+                                        .format(dateFormat)
+                                } else {
+                                    stringResource(R.string.reminders_no_date)
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(onClick = { onOpen(engagement.conversationId) }) {
+                                    Text(stringResource(R.string.reminders_open_conversation))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(
+                                    onClick = {
+                                        scope.launch(Dispatchers.IO) {
+                                            graph.db.engagements().delete(engagement.id)
+                                            app.sable.worker.EngagementWorker.cancel(context, engagement.id)
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        scope.launch(Dispatchers.IO) {
+                                            graph.db.engagements().complete(engagement.id)
+                                            app.sable.worker.EngagementWorker.cancel(context, engagement.id)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Text(stringResource(R.string.reminders_done))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun plainStatus(context: Context, status: String): String = when (status) {

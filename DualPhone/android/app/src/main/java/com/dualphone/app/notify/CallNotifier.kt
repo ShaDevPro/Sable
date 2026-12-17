@@ -60,6 +60,20 @@ class CallNotifier @Inject constructor(
             NotificationChannel("missed", context.getString(R.string.notif_channel_missed), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { setShowBadge(true) },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                "call_notes",
+                context.getString(R.string.notif_channel_notes),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply { setShowBadge(false) },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                "call_reminders",
+                context.getString(R.string.notif_channel_reminders),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply { setShowBadge(true) },
+        )
     }
 
     @Synchronized
@@ -318,6 +332,64 @@ class CallNotifier @Inject constructor(
         NotificationManagerCompat.from(context).cancel(ONGOING_CALL_ID)
     }
 
+    /**
+     * Proposition discrète « Ajouter une note » postée juste après un appel
+     * sortant ou reçu terminé (chantier T7). Un seul id : un nouvel appel
+     * remplace la notification précédente.
+     */
+    fun notePrompt(number: String, name: String?) {
+        if (!canPost()) return
+        if (number.isBlank()) return
+        val open = PendingIntent.getActivity(
+            context,
+            NOTE_PROMPT_ID,
+            Intent(context, PhoneActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val display = name?.takeIf { it.isNotBlank() } ?: number
+        val notification = NotificationCompat.Builder(context, CHANNEL_NOTES)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setContentTitle(context.getString(R.string.notif_note_title))
+            .setContentText(context.getString(R.string.notif_note_text, display))
+            .setContentIntent(open)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(NOTE_PROMPT_ID, notification)
+    }
+
+    /** Rappel planifié « Rappeler X » avec action d'appel direct (chantier T7). */
+    fun reminder(name: String, number: String?) {
+        if (!canPost()) return
+        val display = name.takeIf { it.isNotBlank() } ?: number
+            ?: context.getString(R.string.call_unknown)
+        val callIntent = if (number.isNullOrBlank()) {
+            Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val open = PendingIntent.getActivity(
+            context,
+            REMINDER_BASE_ID,
+            callIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setContentTitle(context.getString(R.string.notif_reminder_title))
+            .setContentText(context.getString(R.string.notif_reminder_text, display))
+            .setContentIntent(open)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(REMINDER_BASE_ID, notification)
+    }
+
     private fun canPost(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && !context.granted(Manifest.permission.POST_NOTIFICATIONS)) return false
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -338,5 +410,9 @@ class CallNotifier @Inject constructor(
         const val MISSED_GROUP = "dualphone_missed_calls"
         const val MISSED_BADGE_ID = 0x44504D43
         const val ONGOING_CALL_ID = 0x4450434C
+        const val CHANNEL_NOTES = "call_notes"
+        const val CHANNEL_REMINDERS = "call_reminders"
+        const val NOTE_PROMPT_ID = 0x44504E31
+        const val REMINDER_BASE_ID = 0x44504E32
     }
 }

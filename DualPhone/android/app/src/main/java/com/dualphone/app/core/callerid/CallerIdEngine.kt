@@ -50,7 +50,17 @@ interface CallerIdResolver {
     ): CallerResolution?
 
     suspend fun resolveOnlineIfUnknown(number: String, preferredSimSlot: Int? = null): CallerResolution?
+
+    /**
+     * Score spam/robocall du numéro (0–100) : préfixes démarchage, STIR failed,
+     * flag spam de Sable, marquage manuel. Utilisé par les badges et, quand la
+     * politique « Bloquer les appels suspects » est active, par le screening.
+     */
+    suspend fun spamScore(number: String, verificationStatus: Int = 0): Int
 }
+
+/** Seuil d'un score spam considéré comme « fort » (rejet au screening). */
+const val STRONG_SPAM_SCORE = 70
 
 // Pause external lookups while the verification flow is unavailable.
 private const val ONLINE_CALLER_LOOKUPS_ENABLED = false
@@ -486,6 +496,31 @@ class AndroidCallerIdResolver @Inject constructor(
         return null
     }
 
+    override suspend fun spamScore(number: String, verificationStatus: Int): Int {
+        if (number.isBlank() || PhoneNumbers.isEmergency(number)) return 0
+
+        // 1. Marquage manuel utilisateur (cache local d'identification).
+        val cached = directory.get(number)
+        if (cached?.source == "USER" && cached.isSpam) return SCORE_USER_SPAM
+
+        // 2. Spam connu de Sable (base SMS partagée).
+        val sable = CompanionBridge.lookupCaller(context, number)
+        if (sable.found && sable.isSpam) return SCORE_SABLE_SPAM
+
+        // 3. STIR/SHAKEN : vérification de l'opérateur échouée.
+        if (Build.VERSION.SDK_INT >= 30 &&
+            verificationStatus == Connection.VERIFICATION_STATUS_FAILED
+        ) {
+            return SCORE_STIR_FAILED
+        }
+
+        // 4. Tranches officielles de démarchage (hors ligne).
+        val prefix = PrefixClassifier.classify(number)
+        if (prefix?.kind == CallerBadgeKind.SPAM) return SCORE_TELEMARKETING
+
+        return 0
+    }
+
     private fun simRegionCode(): String {
         val simCountry = try {
             context.getSystemService(android.telephony.TelephonyManager::class.java)
@@ -519,5 +554,11 @@ class AndroidCallerIdResolver @Inject constructor(
     companion object {
         private const val HIT_TTL_MS = 30L * 86_400_000L
         private const val MISS_TTL_MS = 7L * 86_400_000L
+
+        // Pondération du score spam : signaux cumulables, le plus fort gagne.
+        const val SCORE_USER_SPAM = 100
+        const val SCORE_SABLE_SPAM = 100
+        const val SCORE_TELEMARKETING = 90
+        const val SCORE_STIR_FAILED = 80
     }
 }

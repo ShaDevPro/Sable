@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backspace
@@ -123,6 +124,8 @@ import com.dualphone.app.core.common.CallKind
 import com.dualphone.app.core.common.CallerBadge
 import com.dualphone.app.core.common.CallerBadgeKind
 import com.dualphone.app.core.common.ContactDraft
+import com.dualphone.app.core.database.CallNoteEntity
+import com.dualphone.app.core.database.CallNoteStore
 import com.dualphone.app.core.database.CallerDirectoryStore
 import com.dualphone.app.core.common.ContactSummary
 import com.dualphone.app.core.common.PhoneField
@@ -1168,6 +1171,7 @@ private fun CallDetailRoute(nav: NavHostController, onBack: () -> Unit) {
     val key = entry?.arguments?.getString("key").orEmpty()
     val recentUi by vm.ui.collectAsStateWithLifecycle()
     val callerCache by vm.callerDirectory.collectAsStateWithLifecycle()
+    val notesAll by vm.notesByNumber.collectAsStateWithLifecycle()
     val groups = vm.groups()
     val group = groups.firstOrNull { it.key == key }
     val number = group?.displayNumber?.takeIf(String::isNotBlank)
@@ -1182,6 +1186,7 @@ private fun CallDetailRoute(nav: NavHostController, onBack: () -> Unit) {
         group?.let(vm::markNewMissedRead)
     }
     val cachedEntry = if (number.isNotBlank()) callerCache[CallerDirectoryStore.keyFor(number)] else null
+    val numberNotes = if (number.isBlank()) emptyList<CallNoteEntity>() else notesAll[CallNoteStore.keyFor(number)].orEmpty()
     CallDetailScreen(
         group = group,
         onBack = onBack,
@@ -1200,6 +1205,11 @@ private fun CallDetailRoute(nav: NavHostController, onBack: () -> Unit) {
         onSaveCallerLabel = if (number.isNotBlank() && group?.name.isNullOrBlank() && contact == null) {
             { labelName, spam -> vm.saveCallerLabel(number, labelName, spam) }
         } else null,
+        notes = numberNotes,
+        onAddNote = if (number.isNotBlank()) {
+            { note, reminderDelay -> vm.saveNote(number, note, reminderDelay) }
+        } else null,
+        onDeleteNote = vm::deleteNote,
     )
 }
 
@@ -1219,6 +1229,9 @@ fun CallDetailScreen(
     initialSavedLabel: String = "",
     initialMarkedSpam: Boolean = false,
     onSaveCallerLabel: ((String, Boolean) -> Unit)? = null,
+    notes: List<CallNoteEntity> = emptyList(),
+    onAddNote: ((String, Long?) -> Unit)? = null,
+    onDeleteNote: ((Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showLabelDialog by remember { mutableStateOf(false) }
@@ -1425,6 +1438,17 @@ fun CallDetailScreen(
                     }
                 }
             }
+            if (onAddNote != null && number.isNotBlank()) {
+                item(key = "call_notes_section") {
+                    CallNotesSection(
+                        number = number,
+                        name = name,
+                        notes = notes,
+                        onAdd = onAddNote,
+                        onDelete = onDeleteNote,
+                    )
+                }
+            }
         }
     }
     if (showLabelDialog && onSaveCallerLabel != null) {
@@ -1503,6 +1527,99 @@ private fun CallDetailQuickAction(
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Chantier T7 : notes post-appel d'un numéro, affichées dans l'historique. */
+@Composable
+private fun CallNotesSection(
+    number: String,
+    name: String?,
+    notes: List<CallNoteEntity>,
+    onAdd: (String, Long?) -> Unit,
+    onDelete: ((Long) -> Unit)?,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Notes,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.call_notes_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { showDialog = true }) {
+                    Text(stringResource(R.string.call_note_add))
+                }
+            }
+            if (notes.isEmpty()) {
+                Text(
+                    stringResource(R.string.call_notes_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                notes.forEachIndexed { index, note ->
+                    if (index > 0) {
+                        androidx.compose.material3.HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                        )
+                    }
+                    Column {
+                        Text(
+                            note.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                relativeLabel(System.currentTimeMillis(), note.createdAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (onDelete != null) {
+                                TextButton(onClick = { onDelete(note.id) }) {
+                                    Text(
+                                        stringResource(R.string.action_delete),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showDialog) {
+        CallNoteDialog(
+            number = number,
+            name = name,
+            onDismiss = { showDialog = false },
+            onSave = { note, reminderDelay ->
+                showDialog = false
+                onAdd(note, reminderDelay)
+            },
         )
     }
 }

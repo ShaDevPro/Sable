@@ -81,6 +81,16 @@ data class CallerEntryEntity(
     val updatedAt: Long,
 )
 
+/** Note post-appel rattachée à un numéro (chantier T7). */
+@Entity(tableName = "call_notes")
+data class CallNoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val number: String,
+    val normalized: String,
+    val note: String,
+    val createdAt: Long,
+)
+
 @Dao
 interface LocalDao {
     @Query("SELECT * FROM blocked_numbers ORDER BY createdAt DESC")
@@ -196,6 +206,18 @@ interface LocalDao {
 
     @Query("DELETE FROM caller_directory WHERE `key` = :key")
     suspend fun deleteCaller(key: String)
+
+    @Query("SELECT * FROM call_notes ORDER BY createdAt DESC")
+    fun observeNotes(): Flow<List<CallNoteEntity>>
+
+    @Query("SELECT * FROM call_notes ORDER BY createdAt DESC")
+    suspend fun notesNow(): List<CallNoteEntity>
+
+    @Insert
+    suspend fun insertNote(entity: CallNoteEntity): Long
+
+    @Query("DELETE FROM call_notes WHERE id = :id")
+    suspend fun deleteNote(id: Long)
 }
 
 @Database(
@@ -207,8 +229,9 @@ interface LocalDao {
         AllowedEntity::class,
         BlockedCallEntity::class,
         CallerEntryEntity::class,
+        CallNoteEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -239,6 +262,17 @@ abstract class AppDatabase : RoomDatabase() {
                         "(`key` TEXT NOT NULL, `displayNumber` TEXT NOT NULL, `name` TEXT NOT NULL, " +
                         "`badge` TEXT, `source` TEXT NOT NULL, `isSpam` INTEGER NOT NULL, " +
                         "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+                )
+            }
+        }
+
+        /** Ajoute les notes post-appel (chantier T7). */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `call_notes` " +
+                        "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `number` TEXT NOT NULL, " +
+                        "`normalized` TEXT NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
                 )
             }
         }
@@ -525,6 +559,44 @@ class CallerDirectoryStore(private val dao: LocalDao) {
     }
 
     companion object {
+        fun keyFor(number: String): String =
+            PhoneNumbers.comparisonKey(number).ifBlank { PhoneNumbers.digits(number) }
+    }
+}
+
+/** Notes post-appel : saisie texte ou dictée, affichées fiche contact et historique (T7). */
+class CallNoteStore(private val dao: LocalDao) {
+    fun observe(): Flow<List<CallNoteEntity>> = dao.observeNotes()
+
+    /** Notes d'un numéro précis, les plus récentes d'abord. */
+    fun notesFor(number: String): Flow<List<CallNoteEntity>> {
+        val key = CallNoteStore.keyFor(number)
+        return dao.observeNotes().map { rows -> rows.filter { it.normalized == key } }
+    }
+
+    /** Toutes les notes indexées par clé de comparaison du numéro. */
+    fun observeByNumber(): Flow<Map<String, List<CallNoteEntity>>> = dao.observeNotes().map { rows ->
+        rows.groupBy { it.normalized }
+    }
+
+    suspend fun save(number: String, note: String, at: Long = System.currentTimeMillis()): Long {
+        val clean = note.trim()
+        if (clean.isEmpty()) return 0L
+        return dao.insertNote(
+            CallNoteEntity(
+                number = number.trim(),
+                normalized = CallNoteStore.keyFor(number),
+                note = clean.take(MAX_NOTE_LENGTH),
+                createdAt = at,
+            ),
+        )
+    }
+
+    suspend fun remove(id: Long) = dao.deleteNote(id)
+
+    companion object {
+        const val MAX_NOTE_LENGTH = 2_000
+
         fun keyFor(number: String): String =
             PhoneNumbers.comparisonKey(number).ifBlank { PhoneNumbers.digits(number) }
     }

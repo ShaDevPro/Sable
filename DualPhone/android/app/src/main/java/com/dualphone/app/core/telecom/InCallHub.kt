@@ -108,6 +108,9 @@ class InCallHub @Inject constructor(
     private var lastNonSpeakerRoute = AudioRouteKind.EARPIECE
     private var available: Set<AudioRouteKind> = setOf(AudioRouteKind.EARPIECE, AudioRouteKind.SPEAKER)
 
+    /** Anti-doublon de la notification « Ajouter une note » (plusieurs callbacks disconnect). */
+    @Volatile private var lastNotePromptAt = 0L
+
     fun onServiceCreated(callControls: CallControls) {
         service = callControls
         updateProximityWakeLock()
@@ -129,11 +132,17 @@ class InCallHub @Inject constructor(
         calls[id] = tracked
         call.registerCallback(object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) {
+                val wasActive = tracked.feedbackState.hasBeenActive
                 val (nextFeedback, event) = evaluateCallFeedback(tracked.feedbackState, mapState(state))
                 tracked.feedbackState = nextFeedback
                 when (event) {
                     CallVibrationEvent.ANSWERED -> if (vibrateOnAnswer) triggerCallVibration(event)
-                    CallVibrationEvent.ENDED -> if (vibrateOnHangup) triggerCallVibration(event)
+                    CallVibrationEvent.ENDED -> {
+                        if (vibrateOnHangup) triggerCallVibration(event)
+                        // Chantier T7 : appel sortant/reçu réellement connecté qui se
+                        // termine → proposition discrète « Ajouter une note ».
+                        if (wasActive) proposeCallNote(tracked)
+                    }
                     CallVibrationEvent.NONE -> Unit
                 }
                 if (state != Call.STATE_RINGING) {
@@ -185,6 +194,20 @@ class InCallHub @Inject constructor(
     fun onRemoved(call: Call) {
         calls.remove(idOf(call))?.resolveJob?.cancel()
         publish()
+    }
+
+    /** Notifie discrètement « Ajouter une note » après un appel terminé (T7). */
+    private fun proposeCallNote(tracked: Tracked) {
+        val details = tracked.call.details ?: return
+        val number = details.handle?.schemeSpecificPart.orEmpty()
+        if (number.isBlank()) return
+        val now = System.currentTimeMillis()
+        if (now - lastNotePromptAt < NOTE_PROMPT_DEBOUNCE_MS) return
+        lastNotePromptAt = now
+        val name = tracked.name ?: details.callerDisplayName?.toString()
+        scope.launch {
+            runCatching { notifier.notePrompt(number, name) }
+        }
     }
 
     fun resolvedNameFor(call: Call): String? = calls[idOf(call)]?.name
@@ -577,6 +600,9 @@ private fun isForwardedEvent(event: String, extras: Bundle?): Boolean {
 
 private fun callsWouldSwap(caps: Int) = caps and Call.Details.CAPABILITY_SWAP_CONFERENCE != 0
 private fun callsWouldMerge(caps: Int) = caps and Call.Details.CAPABILITY_MERGE_CONFERENCE != 0
+
+/** Fenêtre minimale entre deux propositions « Ajouter une note ». */
+private const val NOTE_PROMPT_DEBOUNCE_MS = 3_000L
 
 private fun mapState(state: Int): LiveCallState = when (state) {
     Call.STATE_RINGING -> LiveCallState.RINGING

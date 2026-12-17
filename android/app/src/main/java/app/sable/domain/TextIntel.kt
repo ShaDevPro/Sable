@@ -254,6 +254,152 @@ object Categorizer {
     }
 }
 
+data class DetectedEngagement(
+    val title: String,
+    val dueAt: Long,
+)
+
+/**
+ * Extraction légère (hors IA) d'engagements dans un SMS : rendez-vous,
+ * rappels, échéances. Un mot-clé d'intention est obligatoire ; la date et
+ * l'heure sont optionnelles (dueAt = 0 quand absentes). Couverture
+ * fr / en / ar, y compris les jours relatifs (demain, après-demain, غدا).
+ */
+object EngagementDetector {
+    private val keywords = Regex(
+        "(?i)(?<![\\p{L}])(?:rendez[- ]?vous|\\brdv\\b|appointment|\\bmeeting\\b|consultation|dentiste|docteur|m[ée]decin|hôpital|clinique|labo|analyse|vaccin|anniversaire|r[ée]union|entretien|vol|train|billet|embarquement|enlèvement|livraison|colis|retrait|rencontre|visite|signature|notaire|banque|ne pas oublier|n['’]oublie pas|pense [àa]|rappel|rappelle[- ]toi|deadline|[ée]ch[ée]ance|[àa] rendre|[àa] payer|[àa] renouveler|p[ée]rim[ée]" +
+            "|موعد|اجتماع|عيادة|طبيب|دكتور|مستشفى|تحليل|تطعيم|عيد ميلاد|رحلة|طائرة|قطار|تذكرة|تسليم|استلام|طرد|صرف|توقيع|محامي|بنك|لا تنس|لا تنسى|تذكير|دواء)",
+    )
+    private val timeOfDay = Regex("(?:[àa]|vers|at)\\s*(\\d{1,2})(?:[h:]([0-5]\\d))?\\s*(?:du matin|de l['’]apr[èe]s-midi|du soir|am|pm)?|\\b(\\d{1,2})\\s*h\\s*(\\d{2})?\\b|\\b(\\d{1,2}):(\\d{2})\\b|الساعة\\s*(\\d{1,2})(?::(\\d{2}))?")
+    private val dayMonth = Regex("\\b(\\d{1,2})(?:er)?\\s+([a-zéûôàè]+)", RegexOption.IGNORE_CASE)
+    private val slashDate = Regex("\\b(\\d{1,2})[/](\\d{1,2})(?:[/](\\d{2,4}))?\\b")
+    private val weekdayWords = mapOf(
+        "lundi" to 1, "mardi" to 2, "mercredi" to 3, "jeudi" to 4,
+        "vendredi" to 5, "samedi" to 6, "dimanche" to 7,
+        "monday" to 1, "tuesday" to 2, "wednesday" to 3, "thursday" to 4,
+        "friday" to 5, "saturday" to 6, "sunday" to 7,
+        "الاثنين" to 1, "الإثنين" to 1, "الثلاثاء" to 2, "الأربعاء" to 3, "الاربعاء" to 3,
+        "الخميس" to 4, "الجمعة" to 5, "الجمعه" to 5, "السبت" to 6, "الأحد" to 7, "الاحد" to 7,
+    )
+    private val monthWords = mapOf(
+        "janvier" to 1, "février" to 2, "fevrier" to 2, "mars" to 3, "avril" to 4, "mai" to 5,
+        "juin" to 6, "juillet" to 7, "août" to 8, "aout" to 8, "septembre" to 9, "octobre" to 10,
+        "novembre" to 11, "décembre" to 12, "decembre" to 12,
+        "january" to 1, "february" to 2, "march" to 3, "april" to 4, "may" to 5, "june" to 6,
+        "july" to 7, "august" to 8, "september" to 9, "october" to 10, "november" to 11, "december" to 12,
+        "يناير" to 1, "فبراير" to 2, "مارس" to 3, "أبريل" to 4, "ابريل" to 4, "ماي" to 5, "مايو" to 5,
+        "يونيو" to 6, "يوليوز" to 7, "يوليو" to 7, "غشت" to 8, "أغسطس" to 8, "اغسطس" to 8,
+        "شتنبر" to 9, "سبتمبر" to 9, "أكتوبر" to 10, "اكتوبر" to 10, "نونبر" to 11, "نوفمبر" to 11,
+        "دجنبر" to 12, "ديسمبر" to 12,
+    )
+
+    fun detect(address: String, body: String, now: Long = System.currentTimeMillis()): List<DetectedEngagement> {
+        if (!keywords.containsMatchIn(body)) return emptyList()
+        val results = mutableListOf<DetectedEngagement>()
+        val sentences = body.split(Regex("[\\n.!?؛]+"))
+        for (sentence in sentences) {
+            val trimmed = sentence.trim()
+            if (trimmed.length < 6 || !keywords.containsMatchIn(trimmed)) continue
+            val dueAt = resolveWhen(trimmed, now) ?: 0L
+            val title = cleanTitle(trimmed)
+            if (title.isBlank()) continue
+            if (results.any { it.title == title && it.dueAt == dueAt }) continue
+            results += DetectedEngagement(title, dueAt)
+            if (results.size >= 3) break
+        }
+        return results
+    }
+
+    /** Échéance résolue en timestamp, ou 0 si aucune date/heure exploitable. */
+    private fun resolveWhen(sentence: String, now: Long): Long? {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        var date: java.time.LocalDate? = null
+        var hour = -1
+        var minute = 0
+
+        val normalized = ArabicNormalizer.westernizeDigits(sentence).lowercase()
+        when {
+            normalized.contains("aujourd") || normalized.contains("اليوم") -> date = today
+            normalized.contains("après-demain") || normalized.contains("apres demain") ||
+                normalized.contains("بعد غد") || normalized.contains("بعد غدا") -> date = today.plusDays(2)
+            normalized.contains("demain") || normalized.contains("غدا") || normalized.contains("غداً") || normalized.contains("بكرا") -> date = today.plusDays(1)
+            else -> {}
+        }
+        if (date == null) {
+            for ((word, dow) in weekdayWords) {
+                if (normalized.contains(word)) {
+                    var delta = dow - today.dayOfWeek.value
+                    if (delta <= 0) delta += 7
+                    date = today.plusDays(delta.toLong())
+                    break
+                }
+            }
+        }
+        val slash = slashDate.find(normalized)
+        if (date == null && slash != null) {
+            val day = slash.groupValues[1].toIntOrNull() ?: 0
+            val month = slash.groupValues[2].toIntOrNull() ?: 0
+            if (day in 1..31 && month in 1..12) {
+                val year = slash.groupValues[3].toIntOrNull()
+                    ?.let { if (it < 100) 2000 + it else it }
+                    ?: run {
+                        val candidate = runCatching { today.withMonth(month).withDayOfMonth(day) }.getOrNull()
+                        if (candidate != null && candidate < today) today.year + 1 else today.year
+                    }
+                runCatching { date = java.time.LocalDate.of(year, month, day) }
+            }
+        }
+        if (date == null) {
+            val dm = dayMonth.find(normalized)
+            if (dm != null) {
+                val day = dm.groupValues[1].toIntOrNull() ?: 0
+                val month = monthWords[dm.groupValues[2].trim().trimEnd('ʼ', '\'')]
+                if (day in 1..31 && month != null) {
+                    val year = if (java.time.LocalDate.of(today.year, month, 1).plusDays((day - 1).toLong()) < today) today.year + 1 else today.year
+                    runCatching { date = java.time.LocalDate.of(year, month, day) }
+                }
+            }
+        }
+
+        val time = timeOfDay.find(normalized)
+        if (time != null) {
+            fun pick(h: String?, m: String?): Boolean {
+                val hh = h?.toIntOrNull() ?: return false
+                if (hh !in 0..23) return false
+                hour = hh
+                minute = m?.toIntOrNull() ?: 0
+                return true
+            }
+            val matched = pick(time.groupValues[1], time.groupValues[2]) ||
+                pick(time.groupValues[3], time.groupValues[4]) ||
+                pick(time.groupValues[5], time.groupValues[6]) ||
+                pick(time.groupValues[7], time.groupValues[8])
+            val pmHint = Regex("\\b(pm|du soir|de l['’]apr[èe]s-midi|مساءا?\\b)", RegexOption.IGNORE_CASE).containsMatchIn(normalized)
+            if (matched && pmHint && hour in 1..11) hour += 12
+        }
+
+        if (date == null && hour < 0) return null
+        val localDate = date ?: today
+        val localTime = if (hour >= 0) java.time.LocalTime.of(hour, minute) else java.time.LocalTime.of(9, 0)
+        var resolved = localDate.atTime(localTime).atZone(zone).toInstant().toEpochMilli()
+        if (date == null && hour >= 0 && resolved < now) {
+            // Heure seule, déjà passée : on suppose le jour suivant.
+            resolved += 86_400_000L
+        }
+        if (resolved < now - 86_400_000L) return null
+        return resolved
+    }
+
+    private fun cleanTitle(sentence: String): String {
+        val cleaned = sentence
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim(',', ';', '-', ':')
+        return if (cleaned.length > 64) cleaned.take(61).trimEnd() + "…" else cleaned
+    }
+}
+
 data class LinkVerdict(
     val url: String,
     val risky: Boolean,
@@ -361,9 +507,7 @@ fun formatDigits(value: String, eastern: Boolean): String {
 data class DetectedReaction(
     val emoji: String,
     val snippet: String,
-)
-
-object ReactionDetector {
+)object ReactionDetector {
     private val patternEmojiFr = Regex("""(?i)^A réagi\s+(\S+)\s+à\s+[«"“](.*?)[»"”]""", RegexOption.DOT_MATCHES_ALL)
     private val patternEmojiEn = Regex("""(?i)^Reacted\s+(\S+)\s+to\s+[«"“](.*?)[»"”]""", RegexOption.DOT_MATCHES_ALL)
 

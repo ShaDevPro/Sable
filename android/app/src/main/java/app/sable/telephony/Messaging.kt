@@ -42,15 +42,19 @@ import app.sable.data.Vault
 import app.sable.db.AttachmentEntity
 import app.sable.db.BlockedEntity
 import app.sable.db.ConversationEntity
+import app.sable.db.EngagementEntity
 import app.sable.db.MessageEntity
 import app.sable.db.ParticipantEntity
 import app.sable.db.SableDatabase
 import app.sable.domain.ArabicNormalizer
 import app.sable.domain.Categorizer
 import app.sable.domain.CategoryRule
+import app.sable.domain.EngagementDetector
+import app.sable.domain.LinkSafety
 import app.sable.domain.MessageCategory
 import app.sable.domain.escapeLikeQuery
 import app.sable.domain.messageFtsPrefixQuery
+import app.sable.worker.EngagementWorker
 import app.sable.domain.MessageTransport
 import app.sable.domain.OtpDetector
 import app.sable.domain.OutboundMessage
@@ -87,6 +91,8 @@ class Messaging(
     private val settingsStore: SettingsStore,
     private val vault: Vault,
     private val scope: CoroutineScope,
+    /** Vérification IA async d'un SMS suspect (branchée par AppGraph, null si non configurée). */
+    private val aiSecurityCheck: (suspend (address: String, body: String) -> String?)? = null,
 ) : MessageTransport {
     private val notifier = Notifier(context)
     private val gate = Mutex()
@@ -94,6 +100,10 @@ class Messaging(
     private var observing = false
     private val memoryFlushJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
     private val pendingFailureJobs = java.util.concurrent.ConcurrentHashMap<Long, kotlinx.coroutines.Job>()
+    private val aiCheckTimestamps = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Une vérification IA anti-spam au maximum par conversation et par jour. */
+    private val aiCheckCooldownMs = 24 * 60 * 60_000L
 
     fun start() {
         notifier.ensureBaseChannels()
@@ -1056,7 +1066,58 @@ class Messaging(
         if (notify && inbox && !conversation.muted && !blocked && !conversation.spam && !isReaction && conversation.snoozeUntil < System.currentTimeMillis()) {
             notifyIncoming(conversation, body, otp)
         }
+        if (inbox && !blocked && !conversation.spam && !private) {
+            scanEngagements(conversation.id, address, body)
+            requestAiSecurityCheck(conversation, address, body)
+        }
         refreshChrome()
+    }
+
+    /**
+     * Vérification IA asynchrone d'un SMS suspect (lien risqué ou schéma
+     * d'arnaque) que les règles seules n'ont pas flaggé : un verdict
+     * « HIGH RISK » bascule la conversation en spam et retire la notification.
+     */
+    private fun requestAiSecurityCheck(conversation: ConversationEntity, address: String, body: String) {
+        val check = aiSecurityCheck ?: return
+        val suspicious = LinkSafety.urls(body).any { LinkSafety.inspect(it).risky } ||
+            Categorizer.looksLikeSpam(body)
+        if (!suspicious) return
+        val now = System.currentTimeMillis()
+        val last = aiCheckTimestamps[conversation.addressKey]
+        if (last != null && now - last < aiCheckCooldownMs) return
+        aiCheckTimestamps[conversation.addressKey] = now
+        scope.launch {
+            runCatching { check(address, body) }.getOrNull()
+                ?.takeIf { verdict -> verdict.contains("HIGH RISK", ignoreCase = true) }
+                ?.let {
+                    val fresh = db.conversations().get(conversation.id) ?: return@let
+                    if (!fresh.spam) {
+                        db.conversations().update(fresh.copy(spam = true))
+                        notifier.cancel(fresh.id)
+                        refreshChrome()
+                    }
+                }
+        }
+    }
+
+    /** Enregistre les engagements détectés dans un SMS entrant (RDV, échéances…). */
+    private suspend fun scanEngagements(conversationId: Long, address: String, body: String) {
+        for (engagement in EngagementDetector.detect(address, body)) {
+            if (db.engagements().countDuplicate(conversationId, engagement.title, engagement.dueAt) > 0) continue
+            val id = db.engagements().insert(
+                EngagementEntity(
+                    conversationId = conversationId,
+                    address = address,
+                    title = engagement.title,
+                    dueAt = engagement.dueAt,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            if (engagement.dueAt > 0L) {
+                EngagementWorker.schedule(context, id, engagement.dueAt)
+            }
+        }
     }
 
     suspend fun reactToMessage(messageId: Long, emoji: String) {
