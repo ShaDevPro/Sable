@@ -38,6 +38,20 @@ object WeatherClient {
             )
         }
 
+    /**
+     * Position de secours par IP (ipwho.is, HTTPS, sans clé) : quand le GPS
+     * ou la localisation réseau sont désactivés, la météo s'affiche quand
+     * même — ville approximative du réseau, suffisante pour le widget.
+     */
+    suspend fun ipLocation(): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        val body = runCatching { httpGet("https://ipwho.is/") }.getOrNull() ?: return@withContext null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
+        if (!json.optBoolean("success", false)) return@withContext null
+        val latitude = json.optDouble("latitude", Double.NaN)
+        val longitude = json.optDouble("longitude", Double.NaN)
+        if (latitude.isNaN() || longitude.isNaN()) null else latitude to longitude
+    }
+
     private fun currentConditions(
         latitude: Double,
         longitude: Double,

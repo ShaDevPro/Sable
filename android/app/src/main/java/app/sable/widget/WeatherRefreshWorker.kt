@@ -37,7 +37,10 @@ class WeatherRefreshWorker(context: Context, params: WorkerParameters) :
         val permitted = app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (permitted) {
-            val location = locate(app)
+            // Priorité à la position réelle (le GPS n'a pas besoin d'être
+            // activé : la localisation réseau suffit) ; sinon position IP —
+            // la météo reste disponible même sans aucun service de localisation.
+            val location = locate(app) ?: WeatherClient.ipLocation()
             if (location != null) {
                 val now = WeatherClient.fetch(
                     location.first,

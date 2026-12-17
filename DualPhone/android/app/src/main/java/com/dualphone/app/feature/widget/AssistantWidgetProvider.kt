@@ -27,6 +27,12 @@ class AssistantWidgetProvider : AppWidgetProvider() {
         WeatherRefreshWorker.enqueueNow(context)
     }
 
+    override fun onEnabled(context: Context) {
+        // Premier widget posé : lance la météo immédiatement sans attendre
+        // le prochain cycle, pour un affichage dès la première minute.
+        WeatherRefreshWorker.enqueueNow(context)
+    }
+
     companion object {
         fun render(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_assistant)
