@@ -8,6 +8,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -25,6 +26,10 @@ import java.net.URL
  * et de rester en texte plutôt que de faire parler une voix ratée.
  */
 object AgentVoice {
+
+    /** Niveau micro courant (0f..1f) dérivé du RMS dB du SpeechRecognizer,
+     *  consommé par la sphère 3D Halio (VoiceSphere). */
+    val rmsLevel = MutableStateFlow(0f)
 
     /** Détecte un texte principalement arabe (plage Unicode arabe). */
     fun isArabic(text: String): Boolean {
@@ -102,7 +107,10 @@ object AgentVoice {
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                // dB typiques ≈ -2..10 en voix forte ; ramené sur 0..1.
+                rmsLevel.value = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
 

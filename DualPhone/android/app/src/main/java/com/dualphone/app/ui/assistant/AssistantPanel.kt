@@ -4,12 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +51,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,11 +62,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.dualphone.app.R
 import com.dualphone.app.agent.AgentPrefs
 import com.dualphone.app.agent.AgentSession
+import com.dualphone.app.agent.AgentVoice
 import com.dualphone.app.agent.AgentViewModel
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlinx.coroutines.launch
+import androidx.compose.ui.viewinterop.AndroidView
 
 /**
  * Panneau assistant vocal de l'onglet dédié : même expérience que la popup
@@ -313,187 +304,35 @@ private fun SessionTranscript(transcript: List<AgentSession.Line>) {
 }
 
 /**
- * Sphère en fils : méridiens et parallèles projetés en 3D, fils fins dont
- * l'éclat suit la profondeur (devant net, derrière évanescent). Elle
- * respire, ondule comme une voix qui parle et s'habille du dégradé de
- * l'étincelle. Canvas pur, aucune image, aucun remplissage opaque.
+ * Sphère 3D Halio : treillis de Fibonacci à double coque (336 particules),
+ * projection perspective, tri en profondeur, couronne d'égaliseur 48 barres.
+ * View native encapsulée via AndroidView, pilotée par l'état de session et
+ * le niveau micro RMS (AgentVoice.rmsLevel).
  */
 @Composable
 private fun VoiceSphere(state: AgentSession.State) {
-    val phase = when (state) {
-        is AgentSession.State.Listening -> "listen"
-        is AgentSession.State.Thinking -> "think"
-        is AgentSession.State.Speaking -> "speak"
-        else -> "idle"
+    val voiceState = when (state) {
+        is AgentSession.State.Listening -> VoiceState.Listening
+        is AgentSession.State.ArabicVoice -> VoiceState.Listening
+        is AgentSession.State.Thinking -> VoiceState.Searching
+        is AgentSession.State.Speaking -> VoiceState.AiSpeaking
+        is AgentSession.State.Failure -> VoiceState.Error
+        else -> VoiceState.Idle
     }
-    val transition = rememberInfiniteTransition(label = "sphere")
-    val breath by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
-        label = "breath",
+    var sphere by remember { mutableStateOf<ParticleSphereView?>(null) }
+    AndroidView(
+        modifier = Modifier.size(240.dp),
+        factory = { context ->
+            ParticleSphereView(context).apply {
+                setPalette(ParticleSphereView.PALETTE_SABLE)
+                setState(voiceState)
+            }.also { sphere = it }
+        },
+        update = { it.setState(voiceState) },
     )
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing)),
-        label = "spin",
-    )
-    val ripple by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
-        label = "ripple",
-    )
-
-    val blue = androidx.compose.ui.graphics.Color(0xFF4285F4)
-    val purple = androidx.compose.ui.graphics.Color(0xFF9B72CB)
-    val coral = androidx.compose.ui.graphics.Color(0xFFD96570)
-
-    val glow = when (phase) {
-        "idle" -> 0.36f
-        "listen" -> 0.62f
-        "think" -> 0.74f
-        else -> 0.95f
-    }
-    val waveDp = when (phase) {
-        "idle" -> 0f
-        "listen" -> 3f
-        "think" -> 1.5f
-        else -> 6.5f
-    }
-    val spinSpeedFactor = when (phase) {
-        "listen" -> 1.4f
-        "think" -> 1.8f
-        "speak" -> 1.6f
-        else -> 1f
-    }
-
-    androidx.compose.foundation.Canvas(modifier = Modifier.size(240.dp)) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val center = androidx.compose.ui.geometry.Offset(cx, cy)
-        val radius = size.minDimension * 0.32f
-
-        // Halo coloré derrière la cage de fils.
-        drawCircle(
-            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(purple.copy(alpha = 0.14f + 0.22f * glow), androidx.compose.ui.graphics.Color.Transparent),
-                center = center,
-                radius = radius * 2f,
-            ),
-            radius = radius * 2f,
-            center = center,
-        )
-
-        // Ondes d'écoute : anneaux qui s'élargissent vers l'extérieur.
-        if (phase == "listen") {
-            for (k in 0..1) {
-                val p = (ripple + k * 0.5f) % 1f
-                drawCircle(
-                    color = blue.copy(alpha = (1f - p) * 0.30f),
-                    radius = radius * (1f + 0.55f * p),
-                    center = center,
-                    style = Stroke(width = 2.dp.toPx()),
-                )
-            }
-        }
-
-        // Cœur lumineux discret au centre de la cage.
-        drawCircle(
-            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(
-                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f + 0.35f * glow),
-                    androidx.compose.ui.graphics.Color.Transparent,
-                ),
-                center = center,
-                radius = radius * 0.5f,
-            ),
-            radius = radius * 0.5f,
-            center = center,
-        )
-
-        val rotation = Math.toRadians((spin * spinSpeedFactor).toDouble())
-        val tilt = Math.toRadians(16.0 + 7.0 * breath)
-        val wave = waveDp.dp.toPx()
-        val segments = 64
-        val cosRot = cos(rotation).toFloat()
-        val sinRot = sin(rotation).toFloat()
-        val cosTilt = cos(tilt).toFloat()
-        val sinTilt = sin(tilt).toFloat()
-
-        // Projette un point de la sphère unitaire (x, y, z) vers l'écran.
-        // Retourne (sx, sy, profondeur -1..1) ; la voix fait vibrer le fil.
-        fun project(x: Float, y: Float, z: Float, lonRadians: Float, latRadians: Float): Triple<Float, Float, Float> {
-            val x1 = x * cosRot + z * sinRot
-            val z1 = -x * sinRot + z * cosRot
-            val y1 = y * cosTilt - z1 * sinTilt
-            val z2 = y * sinTilt + z1 * cosTilt
-            val perspective = 1f + 0.20f * z2
-            var sx = cx + x1 * radius * perspective
-            var sy = cy - y1 * radius * perspective
-            if (wave > 0f) {
-                val vibrate = wave * (0.5f + 0.5f * sin(3.2 * lonRadians + spin * 0.35 + latRadians * 1.2).toFloat())
-                val dx = sx - cx
-                val dy = sy - cy
-                val dist = sqrt(dx * dx + dy * dy)
-                if (dist > 1f) {
-                    sx += dx / dist * vibrate
-                    sy += dy / dist * vibrate
-                }
-            }
-            return Triple(sx, sy, z2)
-        }
-
-        fun drawThread(points: List<Triple<Float, Float, Float>>, color: androidx.compose.ui.graphics.Color) {
-            val path = androidx.compose.ui.graphics.Path()
-            var depthSum = 0f
-            points.forEachIndexed { index, (sx, sy, depth) ->
-                depthSum += depth
-                if (index == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
-            }
-            val front = (depthSum / points.size) * 0.5f + 0.5f
-            val alpha = (0.16f + 0.58f * front) * (0.35f + 0.65f * glow)
-            // Halo du fil, puis fil net : effet de luminosité.
-            drawPath(path, color.copy(alpha = alpha * 0.45f), style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round))
-            drawPath(path, color.copy(alpha = alpha), style = Stroke(width = 1.1.dp.toPx() * (0.8f + 0.4f * front), cap = StrokeCap.Round))
-        }
-
-        // Parallèles : anneaux de latitude, du bleu au corail.
-        for (lat in intArrayOf(-60, -30, 0, 30, 60)) {
-            val t = (lat + 90) / 180f
-            val threadColor = if (t < 0.5f) {
-                androidx.compose.ui.graphics.lerp(blue, purple, t * 2f)
-            } else {
-                androidx.compose.ui.graphics.lerp(purple, coral, (t - 0.5f) * 2f)
-            }
-            val latRad = Math.toRadians(lat.toDouble())
-            val ringRadius = cos(latRad).toFloat()
-            val yUnit = sin(latRad).toFloat()
-            val points = mutableListOf<Triple<Float, Float, Float>>()
-            for (j in 0..segments) {
-                val lon = j.toDouble() / segments * 2.0 * Math.PI
-                val x = ringRadius * cos(lon).toFloat()
-                val z = ringRadius * sin(lon).toFloat()
-                points += project(x, yUnit, z, lon.toFloat(), latRad.toFloat())
-            }
-            drawThread(points, threadColor)
-        }
-
-        // Méridiens : arcs de pôle à pôle, teinte violette.
-        for (m in 0 until 8) {
-            val lonFixed = m.toDouble() / 8 * 2.0 * Math.PI
-            val points = mutableListOf<Triple<Float, Float, Float>>()
-            for (j in 0..segments) {
-                val lat = -90.0 + 180.0 * j / segments
-                val latRad = Math.toRadians(lat)
-                val x = cos(latRad).toFloat() * cos(lonFixed).toFloat()
-                val z = cos(latRad).toFloat() * sin(lonFixed).toFloat()
-                val y = sin(latRad).toFloat()
-                points += project(x, y, z, lonFixed.toFloat(), latRad.toFloat())
-            }
-            val threadColor = androidx.compose.ui.graphics.lerp(purple, coral, m / 7f)
-            drawThread(points, threadColor)
+    LaunchedEffect(sphere) {
+        sphere?.let { view ->
+            AgentVoice.rmsLevel.collect { level -> view.setAudioLevel(level) }
         }
     }
 }
