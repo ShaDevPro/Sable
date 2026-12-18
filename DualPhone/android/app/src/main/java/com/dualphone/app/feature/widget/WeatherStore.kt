@@ -25,6 +25,8 @@ object WeatherStore {
         val city: String?,
         val updatedAt: Long,
         val forecast: List<WeatherClient.DailyPoint>,
+        val sunrise: Long = 0L,
+        val sunset: Long = 0L,
     )
 
     /** Lieu choisi par l'utilisateur dans la recherche du widget. */
@@ -50,6 +52,8 @@ object WeatherStore {
             city = prefs.getString(KEY_CITY, null),
             updatedAt = prefs.getLong(KEY_UPDATED, 0L),
             forecast = parseForecast(prefs.getString(KEY_FORECAST, null)),
+            sunrise = prefs.getLong(KEY_SUNRISE, 0L),
+            sunset = prefs.getLong(KEY_SUNSET, 0L),
         )
     }
 
@@ -70,6 +74,8 @@ object WeatherStore {
             } else {
                 remove(KEY_FORECAST)
             }
+            putLong(KEY_SUNRISE, snapshot.sunrise)
+            putLong(KEY_SUNSET, snapshot.sunset)
             apply()
         }
     }
@@ -192,4 +198,6 @@ object WeatherStore {
     private const val KEY_FORECAST = "forecast_week"
     private const val KEY_PLACES = "manual_places"
     private const val KEY_ACTIVE_PLACE = "active_place"
+    private const val KEY_SUNRISE = "sunrise"
+    private const val KEY_SUNSET = "sunset"
 }

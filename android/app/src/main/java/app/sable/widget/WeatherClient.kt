@@ -30,6 +30,8 @@ object WeatherClient {
         val rainProb: Int?,
         val city: String?,
         val forecast: List<DailyPoint>,
+        val sunrise: Long = 0L,
+        val sunset: Long = 0L,
     )
 
     /** Position + ville fournies en une seule requête par la géolocalisation IP. */
@@ -67,6 +69,8 @@ object WeatherClient {
             rainProb = current.rainProb,
             city = city,
             forecast = current.forecast,
+            sunrise = current.sunrise,
+            sunset = current.sunset,
         )
     }
 
@@ -164,6 +168,8 @@ object WeatherClient {
         val maxTemp: Int?,
         val rainProb: Int?,
         val forecast: List<DailyPoint>,
+        val sunrise: Long = 0L,
+        val sunset: Long = 0L,
     )
 
     private fun currentConditions(
@@ -173,7 +179,7 @@ object WeatherClient {
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=$latitude&longitude=$longitude" +
             "&current=temperature_2m,relative_humidity_2m,is_day,weather_code,wind_speed_10m" +
-            "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code" +
+            "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code,sunrise,sunset" +
             "&forecast_days=7&timezone=auto"
         val body = httpGet(url) ?: return null
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
@@ -203,7 +209,18 @@ object WeatherClient {
             maxTemp = maxTemp?.let { Math.round(it).toInt() },
             rainProb = rainProb,
             forecast = forecast,
+            sunrise = parseLocalTime(daily?.optJSONArray("sunrise")?.optString(0)),
+            sunset = parseLocalTime(daily?.optJSONArray("sunset")?.optString(0)),
         )
+    }
+
+    /** Heure locale ISO (« 2026-12-17T07:52 ») → epoch seconde, 0 si absente. */
+    private fun parseLocalTime(raw: String?): Long {
+        if (raw.isNullOrBlank()) return 0L
+        return runCatching {
+            java.time.LocalDateTime.parse(raw)
+                .atZone(java.time.ZoneId.systemDefault()).toEpochSecond()
+        }.getOrDefault(0L)
     }
 
     /** Semaine : 7 jours (date epoch, code WMO, max, min) depuis le bloc daily. */

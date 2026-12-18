@@ -42,6 +42,10 @@ class AssistantWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /** Couleurs des libellés jour de la semaine (aujourd'hui accentué). */
+        private val WEEK_TODAY_COLOR = 0xFF3DDC97.toInt()
+        private val WEEK_DAY_COLOR = 0xFF9FB7AA.toInt()
+
         fun render(context: Context): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_assistant)
             views.setOnClickPendingIntent(R.id.widget_root, assistantIntent(context))
@@ -69,11 +73,11 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_city, context.getString(R.string.widget_weather_pending))
                 views.setTextViewText(R.id.widget_condition, "")
                 views.setViewVisibility(R.id.widget_week, View.GONE)
+                views.setViewVisibility(R.id.widget_sun_footer, View.GONE)
                 return
             }
             val code = snapshot.code ?: 3
             views.setImageViewResource(R.id.widget_weather_icon, iconRes(code, snapshot.isDay))
-            views.setInt(R.id.widget_weather_icon, "setColorFilter", iconTint(code, snapshot.isDay))
             views.setTextViewText(R.id.widget_temp, context.getString(R.string.widget_temp_value, snapshot.temp))
             views.setTextViewText(R.id.widget_city, snapshot.city?.takeIf { it.isNotBlank() } ?: "")
             views.setTextViewText(R.id.widget_condition, context.getString(conditionRes(code)))
@@ -97,6 +101,19 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_rain, context.getString(R.string.widget_rain_value, rain))
             } ?: views.setViewVisibility(R.id.widget_rain_group, View.GONE)
             renderWeek(views, context, snapshot.forecast)
+            renderSunLine(views, snapshot.sunrise, snapshot.sunset)
+        }
+
+        /** Ligne soleil du bas : lever / coucher du jour, masquée sans données. */
+        private fun renderSunLine(views: RemoteViews, sunrise: Long, sunset: Long) {
+            if (sunrise <= 0L || sunset <= 0L) {
+                views.setViewVisibility(R.id.widget_sun_footer, View.GONE)
+                return
+            }
+            val format = SimpleDateFormat("HH:mm", Locale.getDefault())
+            views.setViewVisibility(R.id.widget_sun_footer, View.VISIBLE)
+            views.setTextViewText(R.id.widget_sunrise, format.format(Date(sunrise * 1000)))
+            views.setTextViewText(R.id.widget_sunset, format.format(Date(sunset * 1000)))
         }
 
         /** Bande des 7 jours : jour abrégé, icône colorée, max/min. */
@@ -123,6 +140,12 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                     continue
                 }
                 views.setViewVisibility(columnId, View.VISIBLE)
+                // Carte du jour : fond accentué + libellé vert pour aujourd'hui.
+                views.setInt(
+                    columnId,
+                    "setBackgroundResource",
+                    if (i == 0) R.drawable.widget_week_card_today else R.drawable.widget_week_card,
+                )
                 val dayId = when (i) {
                     0 -> R.id.wd_day_0; 1 -> R.id.wd_day_1; 2 -> R.id.wd_day_2
                     3 -> R.id.wd_day_3; 4 -> R.id.wd_day_4; 5 -> R.id.wd_day_5
@@ -148,8 +171,8 @@ class AssistantWidgetProvider : AppWidgetProvider() {
                     if (i == 0) context.getString(R.string.widget_week_today)
                     else dayFormat.format(Date(point.dayEpoch * 1000)),
                 )
+                views.setTextColor(dayId, if (i == 0) WEEK_TODAY_COLOR else WEEK_DAY_COLOR)
                 views.setImageViewResource(iconId, iconRes(point.code, isDay = true))
-                views.setInt(iconId, "setColorFilter", iconTint(point.code, isDay = true))
                 views.setTextViewText(maxId, context.getString(R.string.widget_temp_value, point.maxTemp))
                 views.setTextViewText(minId, context.getString(R.string.widget_temp_value, point.minTemp))
             }
@@ -184,17 +207,6 @@ class AssistantWidgetProvider : AppWidgetProvider() {
             else -> R.drawable.ic_w_cloudy
         }
 
-        /** Teinte premium de l'icône : doré le jour, bleu nuit, gris nuage, bleu pluie… */
-        private fun iconTint(code: Int, isDay: Boolean): Int = when {
-            code == 0 -> if (isDay) 0xFFFFC845.toInt() else 0xFFB9C7FF.toInt()
-            code == 1 || code == 2 -> if (isDay) 0xFFFFD37A.toInt() else 0xFFC3CFFF.toInt()
-            code == 45 || code == 48 -> 0xFF9AA3B2.toInt()
-            code in 51..57 -> 0xFF9FD0FF.toInt()
-            code in 61..67 || code in 80..82 -> 0xFF7FB8FF.toInt()
-            code in 71..77 || code == 85 || code == 86 -> 0xFFDDE6FF.toInt()
-            code in 95..99 -> 0xFFFFD66B.toInt()
-            else -> 0xFFC7CEDB.toInt()
-        }
 
         /** Libellé de condition, localisé fr / en / ar. */
         private fun conditionRes(code: Int): Int = when {
