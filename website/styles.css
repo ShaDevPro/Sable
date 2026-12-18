@@ -643,6 +643,19 @@ select:focus-visible {
   color: #b8c0af;
 }
 
+.suite-badge {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  vertical-align: middle;
+}
+
 .suite-card h3 {
   margin: 0;
   font-size: 21px;
