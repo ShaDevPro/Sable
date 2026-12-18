@@ -687,4 +687,14 @@
 
     <string name="ai_mic_permission">السماح بالميكروفون</string>
 
+    <!-- Widget promo (invitation a poser le widget, anti-spam) -->
+    <string name="widget_promo_title">الطقس على شاشتك الرئيسية</string>
+    <string name="widget_promo_body">أضف أداة الطقس والمساعد: الوقت والطقس وأسبوعك بلمحة سريعة.</string>
+    <string name="widget_promo_add">إضافة الأداة</string>
+    <string name="widget_promo_later">لاحقًا</string>
+    <string name="widget_help_title">إضافة الأداة يدويًا</string>
+    <string name="widget_help_body">على الشاشة الرئيسية: اضغط مع الاستمرار على مساحة فارغة، افتح الأدوات، اختر Sable، ثم اسحب الأداة وضعها حيث تريد.</string>
+    <string name="widget_help_ok">حسنًا</string>
+    <string name="widget_settings_title">أداة الشاشة الرئيسية</string>
+    <string name="widget_settings_sub">الطقس والوقت وأسبوعك على الشاشة الرئيسية</string>
 </resources>

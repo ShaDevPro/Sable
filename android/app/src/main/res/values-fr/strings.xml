@@ -675,4 +675,14 @@
 
     <string name="ai_mic_permission">Autoriser le micro</string>
 
+    <!-- Widget promo (invitation a poser le widget, anti-spam) -->
+    <string name="widget_promo_title">La météo sur votre écran d\'accueil</string>
+    <string name="widget_promo_body">Ajoutez le widget météo &amp; assistant : heure, météo et votre semaine d\'un coup d\'il.</string>
+    <string name="widget_promo_add">Ajouter le widget</string>
+    <string name="widget_promo_later">Plus tard</string>
+    <string name="widget_help_title">Ajouter le widget manuellement</string>
+    <string name="widget_help_body">Sur l\'écran d\'accueil : appui long sur une zone vide, ouvrez Widgets, choisissez Sable, puis maintenez et déposez le widget où vous voulez.</string>
+    <string name="widget_help_ok">Compris</string>
+    <string name="widget_settings_title">Widget écran d\'accueil</string>
+    <string name="widget_settings_sub">Météo, heure et votre semaine sur l\'écran d\'accueil</string>
 </resources>

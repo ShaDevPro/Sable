@@ -914,6 +914,10 @@ fun InboxScreen(onOpen: (Long) -> Unit, onCompose: () -> Unit, onSettings: () ->
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 92.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    // Invitation widget (une seule fois, jamais si deja pose).
+                    if (filter != "private") {
+                        item { WidgetPromoCard() }
+                    }
                     if (filter == "private") {
                         item {
                             Text(

@@ -93,6 +93,7 @@ import com.dualphone.app.feature.phone.sendSmsTo
 import com.dualphone.app.feature.phone.SimPickerHost
 import com.dualphone.app.feature.phone.toast
 import kotlinx.coroutines.launch
+import com.dualphone.app.feature.widget.WidgetPromoCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -180,6 +181,8 @@ fun RecentsBody(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 84.dp),
                     ) {
+                        // Invitation widget (une seule fois, jamais si deja pose).
+                        item { WidgetPromoCard() }
                         items(groups, key = { it.key }) { group ->
                             val canContact = !group.restricted && group.displayNumber.isNotBlank()
                             val swipeState = rememberSwipeToDismissBoxState(

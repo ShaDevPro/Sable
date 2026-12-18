@@ -675,4 +675,14 @@
 
     <string name="ai_mic_permission">Allow the microphone</string>
 
+    <!-- Widget promo (invitation a poser le widget, anti-spam) -->
+    <string name="widget_promo_title">Weather on your home screen</string>
+    <string name="widget_promo_body">Add the weather &amp; assistant widget: time, weather and your week at a glance.</string>
+    <string name="widget_promo_add">Add widget</string>
+    <string name="widget_promo_later">Later</string>
+    <string name="widget_help_title">Add the widget manually</string>
+    <string name="widget_help_body">On your home screen: long-press an empty area, open Widgets, choose Sable, then press, hold and drop the widget where you want it.</string>
+    <string name="widget_help_ok">Got it</string>
+    <string name="widget_settings_title">Home screen widget</string>
+    <string name="widget_settings_sub">Weather, time and your week on your home screen</string>
 </resources>

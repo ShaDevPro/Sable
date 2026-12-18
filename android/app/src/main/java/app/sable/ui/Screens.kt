@@ -70,6 +70,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
@@ -3624,6 +3625,7 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
 
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showWidgetHelp by remember { mutableStateOf(false) }
     var showUndoDialog by remember { mutableStateOf(false) }
     var showSimDialog by remember { mutableStateOf(false) }
     var showMmsDialog by remember { mutableStateOf(false) }
@@ -3723,6 +3725,10 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
             },
             onDismiss = { showLanguageDialog = false },
         )
+    }
+
+    if (showWidgetHelp) {
+        WidgetPinHelpDialog(onDismiss = { showWidgetHelp = false })
     }
 
     if (showThemeDialog) {
@@ -4001,6 +4007,14 @@ fun SettingsScreen(onBack: () -> Unit, open: (String) -> Unit) {
                         icon = Icons.Filled.FormatQuote,
                         iconTint = MaterialTheme.colorScheme.primary,
                         onChange = { update { s -> s.copy(easternDigits = it) } },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    SettingsChoiceItem(
+                        title = stringResource(R.string.widget_settings_title),
+                        value = "",
+                        icon = Icons.Filled.Widgets,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        onClick = { if (!WidgetPromo.requestPin(context)) showWidgetHelp = true },
                     )
                 }
             }

@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SimCard
@@ -142,6 +143,8 @@ import com.dualphone.app.feature.phone.statusLabel
 import com.dualphone.app.feature.phone.toast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.dualphone.app.feature.widget.WidgetPromo
+import com.dualphone.app.feature.widget.WidgetPinHelpDialog
 
 @Composable
 fun OnboardingScreen(shell: ShellViewModel = hiltViewModel(), telecom: com.dualphone.app.core.telecom.TelecomGateway? = null) {
@@ -644,6 +647,7 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showWidgetHelp by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showNameOrderDialog by remember { mutableStateOf(false) }
     var showSimDialog by remember { mutableStateOf(false) }
@@ -791,6 +795,14 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
                         trailing = {
                             Switch(checked = prefs.haptics, onCheckedChange = shell::setHaptics)
                         },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(start = 70.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    PremiumSettingItem(
+                        title = stringResource(R.string.widget_settings_title),
+                        subtitle = stringResource(R.string.widget_settings_sub),
+                        icon = Icons.Filled.Widgets,
+                        iconTint = Color(0xFF7E57C2),
+                        onClick = { if (!WidgetPromo.requestPin(context)) showWidgetHelp = true },
                     )
                 }
             }
@@ -1082,6 +1094,10 @@ fun SettingsScreen(nav: NavHostController, shell: ShellViewModel = hiltViewModel
     }
 
     // THEME SELECTION DIALOG
+    if (showWidgetHelp) {
+        WidgetPinHelpDialog(onDismiss = { showWidgetHelp = false })
+    }
+
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
