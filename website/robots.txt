@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://sable-website-seven.vercel.app/sitemap.xml
