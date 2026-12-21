@@ -17,16 +17,19 @@
 
 ## Overview
 
-**Sable** replaces the stock messaging, dialer, and contacts experience on Android without cloud lock-in, ads, or telemetry. This single repository contains **both**:
+**Sable** replaces the stock messaging, dialer, and contacts experience on Android without cloud lock-in, ads, or telemetry. This single repository contains **three apps across two APKs**, plus one backend:
 
-1. **The client apps** — two independent native Android APKs that synchronize directly through official Android system providers and a local companion bridge.
+1. **The client apps** — two independent native Android APKs that together expose **three launcher apps** (Messages, Phone, Contacts) synchronizing directly through official Android system providers and a local companion bridge.
 2. **The backend** — a free, stateless set of Vercel serverless functions (in [`backend/`](backend/)) that serve only the features a user explicitly opts into.
 
-| Part | Description | Location |
-| --- | --- | --- |
-| **Sable** (Messages) | SMS & MMS client — `app.sable`, `1.0.50` (`versionCode 51`) | [android/](android/) |
-| **DualPhone** (Phone & Contacts) | Dialer & contacts client — `com.dualphone.app`, `1.0.44` (`versionCode 45`) | [DualPhone/android/](DualPhone/android/) |
-| **Sable API** | Free serverless backend — app updates + optional Cloud AI / TTS | [backend/](backend/) |
+| App | Role | Package & version | Full docs |
+| --- | --- | --- | --- |
+| **Sable — Messages** | Default SMS & MMS app (`ROLE_SMS`) | `app.sable`, `1.0.50` (`versionCode 51`) | [android/README.md](android/README.md) |
+| **DualPhone — Phone** | Default dialer (`ROLE_DIALER`) | `com.dualphone.app`, `1.0.44` (`versionCode 45`) | [DualPhone/README.md](DualPhone/README.md) |
+| **DualPhone — Contacts** | Contacts app (shares the DualPhone APK) | `com.dualphone.app` | [DualPhone/README.md](DualPhone/README.md) |
+| **Sable API** | Free serverless backend — app updates + optional Cloud AI / TTS | [`backend/`](backend/) | [backend/](backend/) |
+
+Each app's complete feature inventory lives in its own README, linked above; this central file is the umbrella for the whole suite.
 
 > **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog`—no shadow databases, no remote account sync required.
 
