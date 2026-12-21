@@ -103,6 +103,7 @@ Thumbs.db
 
 # === Websites (NOT part of this repository) ===
 # The public marketing site is deployed from its own Vercel project, and the
-# legacy in-repo copies of that site must never be committed here.
+# legacy in-repo copies of that site — plus the backend's static public/ folder
+# — must never be committed here.
 /website/
-/backend/public/site/
+/backend/public/
