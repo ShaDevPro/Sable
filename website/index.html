@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f3ed" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="index, follow" />
+    <meta
+      name="description"
+      content="Découvrez Sable et DualPhone : messagerie, appels et contacts Android, réunis dans une suite pensée pour votre quotidien."
+      data-i18n-content="meta.homeDescription"
+    />
+    <title data-i18n="meta.homeTitle">Sable — Vos échanges, votre espace</title>
+    <link rel="canonical" href="https://sable-website-seven.vercel.app/" />
+    <meta
+      property="og:title"
+      content="Sable — Vos communications. Chez vous."
+      data-i18n-content="meta.homeTitle"
+    />
+    <meta
+      property="og:description"
+      content="Sable et DualPhone réunissent la messagerie, le téléphone et les contacts dans une suite Android simple et cohérente."
+      data-i18n-content="meta.homeDescription"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sable" />
+    <meta property="og:url" content="https://sable-website-seven.vercel.app/" />
+    <meta property="og:image" content="https://sable-website-seven.vercel.app/sable-icon.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Sable — Vos communications. Chez vous."
+      data-i18n-content="meta.homeTitle"
+    />
+    <meta
+      name="twitter:description"
+      content="Sable et DualPhone réunissent la messagerie, le téléphone et les contacts dans une suite Android simple et cohérente."
+      data-i18n-content="meta.homeDescription"
+    />
+    <meta name="twitter:image" content="https://sable-website-seven.vercel.app/sable-icon.png" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/i18n.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Sable, accueil" data-i18n-aria="common.home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Sable</span>
+      </a>
+      <nav class="site-nav" aria-label="Navigation principale" data-i18n-aria="nav.label">
+        <a href="#suite" data-i18n="nav.suite">La suite</a>
+        <a href="#downloads" data-i18n="nav.downloads">Téléchargements</a>
+        <a href="/privacy-policy/" data-i18n="nav.privacy">Confidentialité</a>
+        <a
+          class="nav-source"
+          href="https://github.com/ShaDevPro/Sable"
+          target="_blank"
+          rel="noopener"
+        >
+          <span data-i18n="nav.source">Code source</span>
+          <span class="sr-only" data-i18n="common.newTab">S’ouvre dans un nouvel onglet</span>
+        </a>
+      </nav>
+      <div class="header-actions">
+        <label class="language-picker">
+          <span class="sr-only" data-i18n="language.label">Langue du site</span>
+          <select id="language-select" aria-label="Langue du site" data-i18n-aria="language.label">
+            <option value="auto" data-i18n="language.auto">Automatique</option>
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+          </select>
+        </label>
+        <a class="header-cta" href="#downloads" data-i18n="nav.getApps">Obtenir les APK</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <span class="eyebrow-mark" aria-hidden="true"></span
+            ><span data-i18n="home.eyebrow">MESSAGES · APPELS · CONTACTS · ASSISTANT IA</span>
+          </p>
+          <h1 data-i18n-html="home.title">Vos communications.<br /><span>Chez vous.</span></h1>
+          <p class="hero-intro" data-i18n="home.intro">
+            Sable et DualPhone réunissent la messagerie SMS/MMS, le téléphone et les contacts dans
+            une suite Android conçue pour être simple, cohérente et proche de vous.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#downloads">
+              <span data-i18n="home.primaryCta">Découvrir les applications</span>
+              <span aria-hidden="true">↘</span>
+            </a>
+            <a class="button button-secondary" href="#suite" data-i18n="home.secondaryCta"
+              >Explorer la suite</a
+            >
+          </div>
+          <a
+            class="hero-repo"
+            href="https://github.com/ShaDevPro/Sable"
+            target="_blank"
+            rel="noopener"
+          >
+            <svg class="repo-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path
+                fill="currentColor"
+                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+              />
+            </svg>
+            <span data-i18n="home.sourceCta">Voir le code sur GitHub</span>
+            <span class="sr-only" data-i18n="common.newTab">S’ouvre dans un nouvel onglet</span>
+          </a>
+          <p class="hero-footnote" data-i18n="home.footnote">
+            Deux applications Android · Android 8 et versions ultérieures
+          </p>
+        </div>
+
+        <div
+          class="visual-stage"
+          aria-label="Aperçu de la suite Sable"
+          data-i18n-aria="home.visualLabel"
+        >
+          <div class="stage-grid" aria-hidden="true"></div>
+          <div class="stage-caption">
+            <span class="stage-caption-label" data-i18n="home.visualKicker"
+              >UN ESPACE POUR VOS ÉCHANGES</span
+            >
+            <span class="stage-caption-number">01 — 03</span>
+          </div>
+          <div class="device" aria-hidden="true">
+            <div class="device-camera"></div>
+            <div class="device-screen">
+              <div class="screen-topline"><span>9:41</span><span>● ● ●</span></div>
+              <div class="screen-brand">
+                <span class="screen-mark">S</span><span>Sable</span
+                ><span class="screen-compose">+</span>
+              </div>
+              <div class="screen-search">
+                <span class="search-icon"></span
+                ><span data-i18n="home.mockSearch">Rechercher une conversation</span>
+              </div>
+              <div class="conversation">
+                <span class="avatar avatar-sun">A</span>
+                <span class="conversation-copy"
+                  ><strong data-i18n="home.mockContactOne">Amira</strong
+                  ><span data-i18n="home.mockMessageOne">Je suis bien arrivée.</span></span
+                >
+                <span class="conversation-time">09:32</span>
+              </div>
+              <div class="conversation">
+                <span class="avatar avatar-blue">Y</span>
+                <span class="conversation-copy"
+                  ><strong data-i18n="home.mockContactTwo">Yanis</strong
+                  ><span data-i18n="home.mockMessageTwo">On se retrouve à 18 h ?</span></span
+                >
+                <span class="conversation-time">Hier</span>
+              </div>
+              <div class="conversation">
+                <span class="avatar avatar-green">M</span>
+                <span class="conversation-copy"
+                  ><strong data-i18n="home.mockContactThree">Maman</strong
+                  ><span data-i18n="home.mockMessageThree">Photo jointe</span></span
+                >
+                <span class="conversation-time">Mar.</span>
+              </div>
+              <div class="screen-bottom"><span>▤</span><span>◉</span><span>⌕</span></div>
+            </div>
+          </div>
+          <div class="stage-chip stage-chip-top">
+            <span class="chip-dot"></span
+            ><span data-i18n="home.chipMessages">Messages, à votre façon</span>
+          </div>
+          <div class="stage-chip stage-chip-bottom">
+            <span class="chip-symbol">↗</span
+            ><span data-i18n="home.chipDualSim">Prêt pour la double SIM</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="suite-section section-wrap" id="suite">
+        <div class="section-heading">
+          <p class="section-kicker" data-i18n="suite.kicker">UNE SUITE, TROIS USAGES</p>
+          <h2 data-i18n-html="suite.title">Tout ce qui vous relie,<br />à portée de main.</h2>
+          <p data-i18n="suite.intro">
+            Des applications dédiées qui s’intègrent à Android et s’adaptent à votre manière de
+            communiquer.
+          </p>
+        </div>
+        <div class="suite-grid">
+          <article class="suite-card suite-card-featured">
+            <span class="suite-index">01</span>
+            <span class="suite-icon suite-icon-message" aria-hidden="true">✳</span>
+            <p class="suite-label" data-i18n="suite.messagesLabel">MESSAGERIE</p>
+            <h3 data-i18n="suite.messagesTitle">Sable Messages</h3>
+            <p data-i18n="suite.messagesText">
+              SMS, MMS, pièces jointes et conversations sur une ou deux cartes SIM.
+            </p>
+          </article>
+          <article class="suite-card">
+            <span class="suite-index">02</span>
+            <span class="suite-icon suite-icon-phone" aria-hidden="true">↗</span>
+            <p class="suite-label" data-i18n="suite.phoneLabel">TÉLÉPHONE</p>
+            <h3 data-i18n="suite.phoneTitle">DualPhone</h3>
+            <p data-i18n="suite.phoneText">
+              Un composeur et un historique d’appels conçus pour Android.
+            </p>
+          </article>
+          <article class="suite-card">
+            <span class="suite-index">03</span>
+            <span class="suite-icon suite-icon-contacts" aria-hidden="true">◎</span>
+            <p class="suite-label" data-i18n="suite.contactsLabel">CONTACTS</p>
+            <h3 data-i18n="suite.contactsTitle">Votre carnet</h3>
+            <p data-i18n="suite.contactsText">
+              Retrouvez vos contacts Android dans une interface dédiée.
+            </p>
+          </article>
+          <article class="suite-card">
+            <span class="suite-index">04</span>
+            <span class="suite-icon suite-icon-assistant" aria-hidden="true">✦</span>
+            <p class="suite-label">
+              <span data-i18n="suite.assistantLabel">ASSISTANT IA</span>
+              <span class="suite-badge" data-i18n="suite.assistantBadge">NOUVEAU</span>
+            </p>
+            <h3 data-i18n="suite.assistantTitle">À la voix</h3>
+            <p data-i18n="suite.assistantText">
+              Appels, SMS, crédit et recherche internet par la voix — et un
+              widget météo &amp; assistant pour l’écran d’accueil : heure,
+              météo en direct et votre semaine d’un coup d’œil.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="principles-section">
+        <div class="section-wrap principles-layout">
+          <div class="principles-heading">
+            <p class="section-kicker" data-i18n="principles.kicker">PENSÉ POUR LE QUOTIDIEN</p>
+            <h2 data-i18n-html="principles.title">La simplicité<br />sans détour.</h2>
+          </div>
+          <div class="principle-list">
+            <article class="principle">
+              <span class="principle-number">01</span>
+              <div>
+                <h3 data-i18n="principles.localTitle">À vous de garder la main</h3>
+                <p data-i18n="principles.localText">
+                  Les fonctions principales s’appuient sur Android et les autorisations que vous
+                  choisissez.
+                </p>
+              </div>
+            </article>
+            <article class="principle">
+              <span class="principle-number">02</span>
+              <div>
+                <h3 data-i18n="principles.optionalTitle">Les fonctions en ligne, à la demande</h3>
+                <p data-i18n="principles.optionalText">
+                  Les outils connectés sont facultatifs et transmettent les données nécessaires
+                  lorsqu’ils sont utilisés.
+                </p>
+              </div>
+            </article>
+            <article class="principle">
+              <span class="principle-number">03</span>
+              <div>
+                <h3 data-i18n="principles.androidTitle">Conçu pour Android</h3>
+                <p data-i18n="principles.androidText">
+                  Messagerie, téléphone et contacts s’intègrent aux réglages et aux rôles de votre
+                  appareil.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="downloads-section section-wrap" id="downloads">
+        <div class="downloads-heading">
+          <div>
+            <p class="section-kicker" data-i18n="downloads.kicker">TÉLÉCHARGEMENTS OFFICIELS</p>
+            <h2 data-i18n="downloads.title">Choisissez votre application.</h2>
+          </div>
+          <p data-i18n="downloads.note">
+            Les fichiers sont servis directement depuis le backend Sable.
+          </p>
+        </div>
+        <div class="download-grid">
+          <article class="download-card download-card-primary">
+            <div class="download-card-top">
+              <span class="app-symbol app-symbol-sable">S</span
+              ><span class="download-badge" data-i18n="downloads.androidApk">APK ANDROID</span>
+            </div>
+            <div class="download-card-copy">
+              <p class="app-category" data-i18n="downloads.messagesCategory">
+                MESSAGES · SMS / MMS
+              </p>
+              <h3>Sable</h3>
+              <p data-i18n="downloads.sableDescription">
+                Messagerie, pièces jointes et prise en charge double SIM.
+              </p>
+            </div>
+            <div class="download-card-meta">
+              <span data-i18n="downloads.version">Version</span><strong>1.0.50</strong
+              ><span class="meta-divider"></span><span>Android 8+</span>
+            </div>
+            <a class="download-button" href="https://sable-back.vercel.app/apk/Sable.apk">
+              <span data-i18n="downloads.downloadSable">Télécharger Sable</span
+              ><span class="download-arrow" aria-hidden="true">↓</span>
+            </a>
+          </article>
+          <article class="download-card">
+            <div class="download-card-top">
+              <span class="app-symbol app-symbol-dual">D</span
+              ><span class="download-badge" data-i18n="downloads.androidApk">APK ANDROID</span>
+            </div>
+            <div class="download-card-copy">
+              <p class="app-category" data-i18n="downloads.phoneCategory">TÉLÉPHONE · CONTACTS</p>
+              <h3>DualPhone</h3>
+              <p data-i18n="downloads.dualDescription">
+                Composeur, appels et carnet d’adresses dans une application dédiée.
+              </p>
+            </div>
+            <div class="download-card-meta">
+              <span data-i18n="downloads.version">Version</span><strong>1.0.44</strong
+              ><span class="meta-divider"></span><span>Android 8+</span>
+            </div>
+            <a class="download-button" href="https://sable-back.vercel.app/apk/DualPhone.apk">
+              <span data-i18n="downloads.downloadDual">Télécharger DualPhone</span
+              ><span class="download-arrow" aria-hidden="true">↓</span>
+            </a>
+          </article>
+        </div>
+        <p class="download-footnote" data-i18n="downloads.installNote">
+          Android peut demander l’autorisation d’installer des applications provenant de cette
+          source.
+        </p>
+      </section>
+
+      <section class="install-section">
+        <div class="section-wrap install-layout">
+          <div>
+            <p class="section-kicker" data-i18n="install.kicker">PREMIERS PAS</p>
+            <h2 data-i18n-html="install.title">Installation<br />en quelques étapes.</h2>
+            <p class="install-intro" data-i18n="install.intro">
+              Installez les deux APK, puis choisissez les applications qui géreront vos messages et
+              vos appels.
+            </p>
+          </div>
+          <ol class="install-steps">
+            <li>
+              <span>01</span>
+              <div>
+                <h3 data-i18n="install.stepOneTitle">Télécharger</h3>
+                <p data-i18n="install.stepOneText">
+                  Récupérez les APK Sable et DualPhone depuis les boutons ci-dessus.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span>02</span>
+              <div>
+                <h3 data-i18n="install.stepTwoTitle">Installer</h3>
+                <p data-i18n="install.stepTwoText">
+                  Ouvrez chaque fichier et confirmez l’installation dans Android.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span>03</span>
+              <div>
+                <h3 data-i18n="install.stepThreeTitle">Choisir les rôles</h3>
+                <p data-i18n="install.stepThreeText">
+                  Suivez les invites Android pour choisir les applications SMS et Téléphone par
+                  défaut.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="brand" href="/" aria-label="Sable, accueil" data-i18n-aria="common.home">
+        <span class="brand-mark" aria-hidden="true">S</span><span>Sable</span>
+      </a>
+      <p class="footer-tagline" data-i18n="footer.tagline">Vos communications. Chez vous.</p>
+      <nav class="footer-links" aria-label="Informations" data-i18n-aria="footer.nav">
+        <a href="/privacy-policy/" data-i18n="nav.privacy">Confidentialité</a>
+        <a href="/terms-of-service/" data-i18n="nav.terms">Conditions d’utilisation</a>
+        <a href="https://github.com/ShaDevPro/Sable" target="_blank" rel="noopener">
+          <span data-i18n="footer.source">Code source (GitHub)</span>
+          <span class="sr-only" data-i18n="common.newTab">S’ouvre dans un nouvel onglet</span>
+        </a>
+      </nav>
+      <span class="footer-signoff" data-i18n="footer.signoff">Conçu pour Android</span>
+    </footer>
+    <div class="copyright-bar" role="note" data-i18n="footer.copyright">
+      © 2026 S.H.A. dev. All rights reserved.
+    </div>
+  </body>
+</html>
