@@ -100,10 +100,6 @@ Thumbs.db
 /backend/typings/
 /backend/test/
 /backend/docs/
-# Release APKs are served as static assets by the backend — keep them committed
-# even though *.apk is ignored globally above.
-!/backend/public/apk/
-!/backend/public/apk/*.apk
 
 # === Websites (NOT part of this repository) ===
 # The public marketing site is deployed from its own Vercel project, and the

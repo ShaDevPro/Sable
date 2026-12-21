@@ -367,7 +367,6 @@ Never commit secret values. See [`backend/`](backend/) for the full implementati
 │       └── README.md
 ├── backend/                    # Sable API — Vercel serverless functions (free)
 │   ├── api/                    # app-update + ai endpoints
-│   ├── public/apk/             # Release APK assets served by the backend
 │   ├── package.json
 │   └── vercel.json
 ├── CONTRIBUTING.md
@@ -376,7 +375,7 @@ Never commit secret values. See [`backend/`](backend/) for the full implementati
 └── NOTICE
 ```
 
-*(Local web prototypes, the standalone marketing website, keystores, backups, and build outputs are excluded via [`.gitignore`](.gitignore); the release `.apk` files under `backend/public/apk/` are kept because the backend serves them.)*
+*(Local web prototypes, the standalone marketing website, keystores, backups, build outputs and the release `.apk` binaries are excluded via [`.gitignore`](.gitignore) — the signed APKs are distributed through [GitHub Releases](https://github.com/ShaDevPro/Sable/releases) and the backend's static assets.)*
 
 ---
 
