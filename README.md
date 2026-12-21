@@ -459,7 +459,7 @@ Copyright © 2026 **S.H.A dev**.
 
 <div align="center">
 
-**🏜️ Sable** — *messaging that stays yours.*
+**<img src="assets/sable-icon.svg" alt="Sable" width="22" height="22" /> Sable** — *messaging that stays yours.*
 
 Crafted with care by **[ShaDevPro](https://github.com/ShaDevPro)**.
 
