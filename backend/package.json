@@ -1,0 +1,20 @@
+{
+  "name": "sable-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free serverless backend for the Sable Android suite: app-update metadata and the optional Cloud AI assistant (chat, tool-calling agent, text-to-speech).",
+  "type": "module",
+  "license": "Apache-2.0",
+  "scripts": {
+    "check:api": "tsc --noEmit -p tsconfig.api.json"
+  },
+  "dependencies": {
+    "@upstash/ratelimit": "^2.0.5",
+    "@upstash/redis": "^1.34.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.4.5",
+    "@vercel/node": "^5.3.21",
+    "typescript": "^5.1.6"
+  }
+}

@@ -25,6 +25,8 @@
 /tsconfig.json
 /vercel.json
 /vite.config.ts
+# Upstream source snapshot kept locally for reference only (not part of this project)
+/truecallerjs-main/
 
 # === Equivalent workspace files inside DualPhone/ ===
 /DualPhone/.grok/
@@ -57,6 +59,10 @@ keystore.properties
 local.properties
 .env
 .env.*
+# Local provider credentials / notes (Upstash, NVIDIA NIM, etc.)
+/upstash-nvidianim.txt
+*credentials*.txt
+*secrets*.txt
 
 # === Keystore sans extension standard (nom hors convention) : ne jamais committer ===
 /DualPhone/android/app/dualphonesablekeystore
@@ -75,8 +81,32 @@ local.properties
 captures/
 /android/build/
 /android/app/build/
+/android/app/release/
 /DualPhone/android/build/
 /DualPhone/android/app/build/
+/DualPhone/android/app/release/
 .DS_Store
 Thumbs.db
 .tmp-*
+
+# === Backend (Vercel serverless API in /backend) ===
+/backend/node_modules/
+/backend/.vercel/
+/backend/.truecallerjs/
+# TruecallerJS is a discontinued upstream project: its sources are intentionally
+# NOT part of this repository and must never be committed.
+/backend/src/
+/backend/dist/
+/backend/typings/
+/backend/test/
+/backend/docs/
+# Release APKs are served as static assets by the backend — keep them committed
+# even though *.apk is ignored globally above.
+!/backend/public/apk/
+!/backend/public/apk/*.apk
+
+# === Websites (NOT part of this repository) ===
+# The public marketing site is deployed from its own Vercel project, and the
+# legacy in-repo copies of that site must never be committed here.
+/website/
+/backend/public/site/
