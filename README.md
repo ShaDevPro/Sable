@@ -1,21 +1,30 @@
 <div align="center">
 
-# Sable
+# 🏜️ Sable
 
-**Privacy-first, local-first Android communication suite + free serverless backend — two native APKs (Messages, Phone, Contacts) and the API that powers their optional online features.**
+### Privacy-first, local-first Android messaging & calling suite — Messages, Phone & Contacts
+
+**Two native APKs · one free serverless backend · zero ads, zero telemetry, zero cloud lock-in.**  
+*Your conversations stay on your device — the way messaging was meant to be.*
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Android API](https://img.shields.io/badge/Android-API_26--36-3DDC84.svg)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF.svg)](https://kotlinlang.org)
-[![Backend](https://img.shields.io/badge/Backend-Free%20on%20Vercel%20Hobby-brightgreen.svg)](#sable-api--backend)
-[![Localization](https://img.shields.io/badge/i18n-EN_%7C_FR_%7C_AR-informational.svg)](#localization)
-[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg)](.github/workflows/android-ci.yml)
+[![Android API](https://img.shields.io/badge/Android-API_26--36-3DDC84.svg?logo=android)](https://developer.android.com)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF.svg?logo=kotlin)](https://kotlinlang.org)
+[![Backend](https://img.shields.io/badge/Backend-Free_on_Vercel_Hobby-brightgreen.svg?logo=vercel)](#-sable-api--backend)
+[![Localization](https://img.shields.io/badge/i18n-EN_%7C_FR_%7C_AR-informational.svg)](#-localization)
+[![Privacy](https://img.shields.io/badge/Privacy-No_ads_%C2%B7_No_telemetry-16a34a.svg)](https://github.com/ShaDevPro/Sable)
+[![Website](https://img.shields.io/badge/Website-Live_site-000000.svg?logo=vercel)](https://sable-website-seven.vercel.app)
+[![Releases](https://img.shields.io/badge/Releases-Signed_APKs-important.svg?logo=github)](https://github.com/ShaDevPro/Sable/releases)
+[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg?logo=githubactions)](.github/workflows/android-ci.yml)
 
 </div>
 
 ---
 
-## Overview
+## 📖 Overview
+
+> [!NOTE]
+> **Local-first, by design.** Your messages, contacts, call history and attachments live in Android's own system providers, on your device. There is no Sable account, no cloud inbox and no quiet upload — ever.
 
 **Sable** replaces the stock messaging, dialer, and contacts experience on Android without cloud lock-in, ads, or telemetry. This single repository contains **three apps across two APKs**, plus one backend:
 
@@ -31,13 +40,15 @@
 
 Each app's complete feature inventory lives in its own README, linked above; this central file is the umbrella for the whole suite.
 
-> **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog`—no shadow databases, no remote account sync required.
+> [!NOTE]
+> **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog` — no shadow databases, no remote account sync required.
 
+> [!TIP]
 > **Official website:** [sable-website-seven.vercel.app](https://sable-website-seven.vercel.app) — the marketing site is deployed from its own Vercel project and is **not** part of this repository.
 
 ---
 
-## Download & Try the Releases
+## 📥 Download & Try the Releases
 
 No build required — install the latest signed APKs and try the suite:
 
@@ -52,23 +63,23 @@ No build required — install the latest signed APKs and try the suite:
 
 ---
 
-## Architecture
+## 🏗️ Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Client["Android clients — local-first · both APKs share one signing key"]
-        Sable["Sable Messages (app.sable)"]
-        DualPhone["DualPhone (com.dualphone.app)"]
-        Bridge["CompanionProvider<br/>content://app.sable.companion<br/>🔒 app.sable.permission.COMPANION (signature)"]
+    subgraph Client["📱 Android clients — local-first · both APKs share one signing key"]
+        Sable["💬 Sable Messages (app.sable)"]
+        DualPhone["☎️ DualPhone (com.dualphone.app)"]
+        Bridge["🔒 CompanionProvider<br/>content://app.sable.companion<br/>app.sable.permission.COMPANION (signature)"]
         Sable --- Bridge
         DualPhone <-->|"ContentResolver.call()"| Bridge
         Sable -->|"PLACE_CALL broadcast — delegated dial"| DualPhone
     end
 
-    subgraph System["Android system providers"]
-        Contacts["ContactsProvider"]
-        Telecom["Telecom & CallLog"]
-        Sms["Telephony Provider & SmsManager"]
+    subgraph System["🤖 Android system providers"]
+        Contacts["👥 ContactsProvider"]
+        Telecom["📞 Telecom & CallLog"]
+        Sms["✉️ Telephony Provider & SmsManager"]
     end
 
     Sable -->|"read names & avatars"| Contacts
@@ -76,15 +87,15 @@ flowchart TB
     DualPhone <-->|"calls · dialer · screening"| Telecom
     Sable <-->|"SMS/MMS send & sync"| Sms
 
-    subgraph Backend["Sable API — Vercel Hobby (free)"]
-        API["/api/** serverless functions"]
+    subgraph Backend["☁️ Sable API — Vercel Hobby (free)"]
+        API["⚡ /api/** serverless functions"]
     end
 
     Sable -.->|"opt-in: updates · Cloud AI · TTS"| API
     DualPhone -.->|"opt-in: updates"| API
 ```
 
-### How the two APKs are linked
+### 🔗 How the two APKs are linked
 
 The suite is **two independently installed APKs that cooperate**, not one app split
 in two. Everything below is audited from the shipped manifests and sources.
@@ -131,12 +142,12 @@ DualPhone, and messaging in the Telephony Provider on Sable. Each app still keep
 
 ---
 
-## Key Features
+## 🌟 Key Features
 
 Every item below maps to code shipped in the two APKs (UI strings, manifests,
 and platform services). This is the full inventory, not a highlights reel.
 
-### Sable — Messages, SMS & MMS (`app.sable`, default SMS app)
+### 💬 Sable — Messages, SMS & MMS (`app.sable`, default SMS app)
 
 - **Default SMS role & system integration** — `ROLE_SMS` with `SMS_DELIVER`,
   `WAP_PUSH_DELIVER`, `SENDTO`, `RESPOND_VIA_MESSAGE` (reply from the Android
@@ -205,7 +216,7 @@ and platform services). This is the full inventory, not a highlights reel.
 - **Self-update** — checks the backend, defers a version for 24h, downloads the
   APK and **verifies its SHA-256** before handing it to Android's installer.
 
-### DualPhone — Phone & Contacts (`com.dualphone.app`, default dialer)
+### ☎️ DualPhone — Phone & Contacts (`com.dualphone.app`, default dialer)
 
 - **Two launchers, one APK** — a **Phone** entry (`ROLE_DIALER`) and a separate
   **Contacts** entry, sharing one install and the Android data.
@@ -279,17 +290,17 @@ and platform services). This is the full inventory, not a highlights reel.
 
 ---
 
-## Sable API — Backend
+## ☁️ Sable API — Backend
 
 The backend lives in [`backend/`](backend/) and is **completely free to use**. The public instance runs on a **Vercel Hobby (free) plan** with the **Upstash Redis free tier** for rate limiting.
 
 - **Base URL:** `https://sable-back.vercel.app`
 - **Cost to you:** zero — no accounts, no keys, no billing. Fair-use per-IP / per-device rate limits keep it sustainable.
-- You can **self-host for free** on your own Vercel account (see [Deploying the backend](#deploying-the-backend)).
+- You can **self-host for free** on your own Vercel account (see [Deploying the backend](#-deploying-the-backend)).
 
 Everything is **stateless**: contacts, messages, call logs, and user API keys stay on the phone. The backend never persists prompts, phone numbers, or identifiers.
 
-### Endpoints
+### 🔌 Endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -300,13 +311,13 @@ Everything is **stateless**: contacts, messages, call logs, and user API keys st
 
 Cloud AI must be enabled inside the app before those endpoints are called.
 
-### Note on TruecallerJS
+### 📝 Note on TruecallerJS
 
 Online caller identification previously relied on **[TruecallerJS](https://github.com/sumithemmadi/truecallerjs)**, which is a **discontinued, unmaintained upstream project**. As a result its integration is **hidden and disabled** in the apps, the caller-ID endpoints have been **removed from the backend**, and **its sources are intentionally not part of this repository** — they are excluded by [`.gitignore`](.gitignore) and must never be committed.
 
 Caller identification now runs **entirely on-device**: native contacts, telemarketing-prefix classification, carrier **STIR/SHAKEN**, and key-less open directories (OpenStreetMap / Wikidata). This project is **not** affiliated with Truecaller.
 
-### Deploying the backend
+### 🚀 Deploying the backend
 
 Import this repository into Vercel with the **Root Directory set to `backend/`**, then configure:
 
@@ -322,7 +333,7 @@ Never commit secret values. See [`backend/`](backend/) for the full implementati
 
 ---
 
-## Repository Layout
+## 🗂️ Repository Layout
 
 ```text
 .
@@ -351,15 +362,15 @@ Never commit secret values. See [`backend/`](backend/) for the full implementati
 
 ---
 
-## Building from Source
+## 🛠️ Building from Source
 
-### Prerequisites
+### 📋 Prerequisites
 - **JDK 17** (Eclipse Temurin / OpenJDK 17)
 - **Android SDK** (`compileSdk 36`, `minSdk 26`, `targetSdk 36`)
 - **Node ≥ 18** (for the backend)
 - Both Android projects ship their own Gradle Wrapper (`Gradle 8.14.3`).
 
-### Android apps
+### 🤖 Android apps
 
 **Sable (SMS/MMS):**
 ```bash
@@ -375,7 +386,7 @@ cd DualPhone/android
 
 On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
 
-### Backend
+### ☁️ Backend
 
 ```bash
 cd backend
@@ -385,7 +396,7 @@ npm run check:api   # Type-check the Vercel API functions
 
 ---
 
-## Release Signing & Distribution
+## 🔐 Release Signing & Distribution
 
 Signing credentials (`keystore.properties`, `*.jks`) are **never** committed to version control.
 
@@ -402,17 +413,18 @@ Official signed builds are distributed through two channels:
 
 ---
 
-## Installation & Android Platform Notes
+## 📱 Installation & Android Platform Notes
 
 1. Install both APKs (`Sable` and `DualPhone`) under the same Android user profile.
 2. Open **DualPhone** and grant the default Phone (`ROLE_DIALER`) and Call Screening (`ROLE_CALL_SCREENING`) roles when prompted.
 3. Open **Sable** and grant the default SMS (`ROLE_SMS`) role.
 
-> **Emergency Calls Note:** By Android platform design (`android.telecom.InCallService`), the preloaded system dialer is always used by the OS to display the emergency call UI (`112`, `911`, etc.), even when a third-party app holds `ROLE_DIALER`.
+> [!IMPORTANT]
+> **Emergency calls go through the system dialer.** By Android platform design (`android.telecom.InCallService`), the preloaded system dialer always renders the emergency call UI (`112`, `911`, …), even when a third-party app holds `ROLE_DIALER`.
 
 ---
 
-## Localization
+## 🌍 Localization
 
 Both applications ship complete localization across three languages:
 - **English** (`values/strings.xml`)
@@ -421,18 +433,28 @@ Both applications ship complete localization across three languages:
 
 ---
 
-## Project Origin
+## 🧭 Project Origin
 
 This project initially began with **Grok**—a heritage still visible in the early workspace layout and package structure (`app.sable` and `com.dualphone.app`)—before evolving through extensive native Android engineering into the two-APK **Sable** communication suite and its backend maintained in this repository.
 
 ---
 
-## Contributing, Security & License
+## 🤝 Contributing, Security & License
 
 - Contributions are warmly welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request.
 - Please report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - **Licensing:**
   - Applications and backend are distributed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-  - No third-party caller-identification library is bundled: **TruecallerJS is a discontinued project and is deliberately excluded** from this repository (see the [note above](#note-on-truecallerjs)).
+  - No third-party caller-identification library is bundled: **TruecallerJS is a discontinued project and is deliberately excluded** from this repository (see the [note above](#-note-on-truecallerjs)).
 
 Copyright © 2026 **S.H.A dev**.
+
+---
+
+<div align="center">
+
+**🏜️ Sable** — *messaging that stays yours.*
+
+Crafted with care by **[ShaDevPro](https://github.com/ShaDevPro)**.
+
+</div>
