@@ -1,6 +1,10 @@
 <div align="center">
 
-# 🏜️ Sable
+**One, two, three — viva l'Algérie** 🇩🇿
+
+<img src="assets/sable-icon.svg" alt="Sable" width="76" height="76" />
+
+# Sable
 
 ### Privacy-first, local-first Android messaging & calling suite — Messages, Phone & Contacts
 
@@ -16,6 +20,8 @@
 [![Website](https://img.shields.io/badge/Website-Live_site-000000.svg?logo=vercel)](https://sable-website-seven.vercel.app)
 [![Releases](https://img.shields.io/badge/Releases-Signed_APKs-important.svg?logo=github)](https://github.com/ShaDevPro/Sable/releases)
 [![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF.svg?logo=githubactions)](.github/workflows/android-ci.yml)
+
+<img src="assets/sable-hero.png" alt="Aperçu de Sable : liste des conversations, recherche et double SIM prête" width="560" />
 
 </div>
 
@@ -456,5 +462,7 @@ Copyright © 2026 **S.H.A dev**.
 **🏜️ Sable** — *messaging that stays yours.*
 
 Crafted with care by **[ShaDevPro](https://github.com/ShaDevPro)**.
+
+**Designed and engineered with sovereign rigor by ShaDevPro** 🇩🇿
 
 </div>
