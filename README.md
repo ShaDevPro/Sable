@@ -193,17 +193,15 @@ and platform services). This is the full inventory, not a highlights reel.
 - **Backup & restore** — **JSON** export *and* **SMS Backup XML** export,
   optional **passphrase encryption** (PBKDF2 + AES), **scheduled automatic
   backup**, JSON/XML import, and restore merging with duplicate detection.
-- **Opt-in Cloud AI (BYOK)** — choose your provider (OpenAI, Google Gemini,
-  Anthropic, Mistral, OpenRouter, NVIDIA NIM), store the key **encrypted on
-  device**, load/refresh/**filter** the provider's model list, **test** a model,
-  set a **manual model ID**, or point at a **custom endpoint URL** (Ollama,
-  LM Studio, private proxy). Actions: *suggest a reply, improve, shorten,
-  translate, summarize, custom instruction*, plus **AI smart replies** and a
-  **scam / phishing check**. Five **tones** (natural, professional, friendly,
-  concise, polite), a draft preview with replace/append/regenerate, and a strict
-  rule: the result only updates the draft and **nothing is ever sent
-  automatically**. Private, spam, and OTP threads are excluded and codes are
-  redacted before any request.
+- **Opt-in Cloud AI** — a single **on/off switch**, off by default. When enabled,
+  AI writing actions run through the official **Sable backend** (free), which
+  holds the model key **server-side** — **no provider key is ever stored on your
+  device**. Actions: *suggest a reply, improve, shorten, translate, summarize,
+  custom instruction*, plus **AI smart replies** and a **scam / phishing check**.
+  Five **tones** (natural, professional, friendly, concise, polite), a draft
+  preview with replace/append/regenerate, and a strict rule: the result only
+  updates the draft and **nothing is ever sent automatically**. Private, spam,
+  and OTP threads are excluded and codes are redacted before any request.
 - **Hands-free voice assistant** — launched from the home-screen widget (*tap to
   talk*) or in-app, with listening / thinking / speaking states, and explicit
   **confirmation prompts before acting** (send an SMS, block a number, consult
@@ -304,7 +302,7 @@ The backend lives in [`backend/`](backend/) and is **completely free to use**. T
 - **Cost to you:** zero — no accounts, no keys, no billing. Fair-use per-IP / per-device rate limits keep it sustainable.
 - You can **self-host for free** on your own Vercel account (see [Deploying the backend](#-deploying-the-backend)).
 
-Everything is **stateless**: contacts, messages, call logs, and user API keys stay on the phone. The backend never persists prompts, phone numbers, or identifiers.
+Everything is **stateless**: contacts, messages and call logs stay on the phone. The backend never persists prompts, phone numbers, or identifiers.
 
 ### 🔌 Endpoints
 
@@ -442,6 +440,38 @@ Both applications ship complete localization across three languages:
 ## 🧭 Project Origin
 
 This project initially began with **Grok**—a heritage still visible in the early workspace layout and package structure (`app.sable` and `com.dualphone.app`)—before evolving through extensive native Android engineering into the two-APK **Sable** communication suite and its backend maintained in this repository.
+
+---
+
+## 🧪 Audit, Known Limitations & Roadmap
+
+> [!IMPORTANT]
+> **Shared on purpose.** Sable is a single-maintainer project in daily personal use. It works and is stable in practice — but *"it works for me"* is not the same as *"proven for everyone"*. An external technical review of the sources flagged the areas below, and we publish them openly so contributors can help **verify and improve** them. Security-sensitive findings are handled privately — see [SECURITY.md](SECURITY.md).
+
+**Status is deliberately split into three levels:**
+
+| Level | Meaning |
+| --- | --- |
+| ✅ **Verified** | Exercised and confirmed on real devices and/or by tests. |
+| 🟡 **Implemented, not exhaustively tested** | Shipped in the APKs and used in practice, but not proven across every device, carrier and Android version. |
+| 🔴 **Open work** | Known gap or technical debt — **open to contribution**. |
+
+### 🔴 Open work — contributions welcome
+
+- **Enforce Lint.** `abortOnError` / `checkReleaseBuilds` are disabled in both Gradle modules and **no lint task runs in CI** (see [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)). Re-enable blocking lint and wire it into the pipeline.
+- **Break up the giant files.** `android/.../ui/Screens.kt` (~6.3k lines), plus `Messaging.kt`, `SettingsScreens.kt`, `ContactScreens.kt`, `PhoneScreens.kt` and `ViewModels.kt` (roughly 1k–2.1k lines each), make changes risky and regressions hard to isolate. Split them by feature/responsibility — without rewriting the apps.
+- **Strengthen the two-APK bridge.** The companion `ContentProvider` handles external `call()` requests synchronously (with a fixed timeout ceiling). Longer operations should move to an asynchronous IPC design, and the hard scenarios need on-device coverage: uninstalling one APK, updating only one APK, version mismatch, revoked permissions, device reboot, simultaneous calls, and process death mid-operation.
+- **Backup & restore completeness.** The XML export focuses on messages, and the JSON export skips messages whose body lives only in an encrypted field. Make the guarantees explicit, and add restore tests so a backup can never silently be partial.
+- **Test coverage.** Unit tests exist for both apps; what is missing is integration tests (including inter-APK), real SMS/MMS scenarios, role-after-install/update checks, permission revocation, and backup/restore. Release builds and signed-APK verification are also not yet in CI.
+- **Harmonise the two Gradle builds.** `android/` and `DualPhone/android/` diverge in dependency versions and build rules — align them.
+- **Keep the documentation honest.** Docs have occasionally run ahead of the code. When a feature ships or changes, update the affected READMEs in the same Pull Request.
+
+### 🟡 Implemented, not exhaustively tested
+
+- SMS/MMS transport, Dual-SIM routing, Telecom / dialer and `CallScreeningService`, the companion bridge, the Room databases, backups, and the opt-in Cloud AI / voice assistant — all shipped and in daily use, but **not validated against every OEM skin, carrier and Android version**.
+
+> [!NOTE]
+> **Found a security issue?** Please **do not** open a public issue with exploit details — report it privately as described in [SECURITY.md](SECURITY.md).
 
 ---
 

@@ -57,13 +57,13 @@ Sideload the APK, then grant the default SMS role (`ROLE_SMS`). Sable imports me
 - **Tools** — storage cleanup (old OTPs, attachments > 1 MB, duplicates),
   backup/restore as JSON **or** SMS Backup XML with optional passphrase
   encryption (PBKDF2 + AES) and scheduled automatic backup.
-- **Opt-in Cloud AI (BYOK)** — OpenAI, Google Gemini, Anthropic, Mistral,
-  OpenRouter and NVIDIA NIM; key stored encrypted on device; model list
-  refresh/filter/test, manual model ID, custom endpoint URL (Ollama / LM Studio
-  / private proxy); actions for reply, improve, shorten, translate, summarize
-  and custom instructions; five tones; AI smart replies; and a scam/phishing
-  check. Private, spam and OTP conversations are excluded and verification
-  codes are redacted. **AI outputs only update the draft and never auto-send.**
+- **Opt-in Cloud AI** — a single on/off switch (off by default); AI writing
+  actions run through the official Sable backend, which keeps the model key
+  server-side (**no provider key stored on device**); actions for reply,
+  improve, shorten, translate, summarize and custom instructions; five tones;
+  AI smart replies; and a scam/phishing check. Private, spam and OTP
+  conversations are excluded and verification codes are redacted. **AI outputs
+  only update the draft and never auto-send.**
 - **Assistant & widget** — hands-free voice assistant (tap-to-talk) with
   confirmation prompts before acting, an action journal and a kill switch;
   home-screen widget with time, live weather and the week.

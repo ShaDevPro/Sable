@@ -31,7 +31,7 @@ GitHub Actions (`.github/workflows/android-ci.yml`) automatically runs both test
 - **Stack**: Kotlin, Jetpack Compose, Material 3 (`minSdk = 26`, `targetSdk = 36`, `Java 17`).
 - **Local-first privacy**:
   - Never add analytics, crash-reporting trackers, or ad SDKs.
-  - Never upload contacts, SMS messages, call logs, or API keys to any server unless explicitly initiated by the user in opt-in features (such as BYOK AI assistance or opt-in link preview).
+  - Never upload contacts, SMS messages, or call logs to any server unless explicitly initiated by the user in an opt-in feature (such as the opt-in Cloud AI assistant or opt-in link preview).
 - **Internationalization (i18n)**:
   - Place all user-facing strings in XML resources across all three supported locales:
     - `res/values/strings.xml` (English)
