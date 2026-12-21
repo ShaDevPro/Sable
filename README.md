@@ -46,6 +46,8 @@
 
 Each app's complete feature inventory lives in its own README, linked above; this central file is the umbrella for the whole suite.
 
+> The `versionName` / `versionCode` values above are those **declared in the source** (`android/app/build.gradle.kts`, `DualPhone/android/app/build.gradle.kts`) and match the build numbers advertised by the backend's update metadata — i.e. the **latest published signed APKs**. See [Releases](https://github.com/ShaDevPro/Sable/releases) for publication dates and assets.
+
 > [!NOTE]
 > **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog` — no shadow databases, no remote account sync required.
 
@@ -151,7 +153,9 @@ DualPhone, and messaging in the Telephony Provider on Sable. Each app still keep
 ## 🌟 Key Features
 
 Every item below maps to code shipped in the two APKs (UI strings, manifests,
-and platform services). This is the full inventory, not a highlights reel.
+and platform services). This is the **implemented feature inventory** — actual
+availability and behaviour may vary by Android version, device manufacturer,
+carrier and granted permissions.
 
 ### 💬 Sable — Messages, SMS & MMS (`app.sable`, default SMS app)
 
@@ -296,13 +300,13 @@ and platform services). This is the full inventory, not a highlights reel.
 
 ## ☁️ Sable API — Backend
 
-The backend lives in [`backend/`](backend/) and is **completely free to use**. The public instance runs on a **Vercel Hobby (free) plan** with the **Upstash Redis free tier** for rate limiting.
+The backend lives in [`backend/`](backend/) and is **free to use**. The public instance runs on a **Vercel Hobby (free) plan** with the **Upstash Redis free tier** for rate limiting — free **today**, but subject to those providers' quotas and fair-use limits, and it may be throttled or unavailable if those tiers change.
 
 - **Base URL:** `https://sable-back.vercel.app`
-- **Cost to you:** zero — no accounts, no keys, no billing. Fair-use per-IP / per-device rate limits keep it sustainable.
+- **Cost to you:** zero — no accounts, no keys, no billing (within the free tiers above). Fair-use per-IP / per-device rate limits keep it sustainable.
 - You can **self-host for free** on your own Vercel account (see [Deploying the backend](#-deploying-the-backend)).
 
-Everything is **stateless**: contacts, messages and call logs stay on the phone. The backend never persists prompts, phone numbers, or identifiers.
+Everything is **stateless**: contacts, messages and call logs stay on the phone. The backend **never persists messages, contacts, call logs, AI prompts or conversation history**. To prevent abuse it stores only **pseudonymised rate-limit keys** — HMAC-SHA256 fingerprints of IP / device identifiers, **never the raw values** — in Upstash Redis, with short sliding windows (minutes to one day).
 
 ### 🔌 Endpoints
 
@@ -313,7 +317,17 @@ Everything is **stateless**: contacts, messages and call logs stay on the phone.
 | `POST` | `/api/ai/agent` | Stateless tool-calling bridge (server never executes tools). |
 | `POST` | `/api/ai/voice/tts` | Optional Cloud text-to-speech (Cartesia, WAV). |
 
-Cloud AI must be enabled inside the app before those endpoints are called.
+Two **separate** opt-ins gate these endpoints — nothing leaves the device until the relevant switch is on **and** you take an action:
+
+- **Cloud AI** (off by default) — the writing actions above, via `/api/ai/chat`.
+- **Assistant** (on by default, its own switch) — the agent brain (`/api/ai/agent`) and cloud voice / TTS (`/api/ai/voice/tts`).
+
+Details:
+
+- **Chat / agent model:** `nvidia/nemotron-3.5-super-vl-120b-a12b` (primary), with `nvidia/nemotron-3-ultra-550b-a55b` as fallback — NVIDIA NIM, called with a **server-side key**.
+- **Cloud voice:** Cartesia (`sonic-latest`, backend-pinned API version).
+- **If the backend is unavailable:** AI actions fail gracefully with an error — no draft is modified and nothing is sent.
+- **Retention:** Sable persists no prompts, transcripts or audio; any retention by the upstream model providers themselves is governed by their own policies.
 
 ### 📝 Note on TruecallerJS
 
@@ -327,7 +341,7 @@ Import this repository into Vercel with the **Root Directory set to `backend/`**
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `CALLER_ID_CHALLENGE_SECRET` | ✅ | Random secret ≥ 32 chars, used to hash rate-limit identifiers before they become Redis keys. |
+| `CALLER_ID_CHALLENGE_SECRET` | ✅ | Random secret ≥ 32 chars. HMAC secret used to fingerprint **all** rate-limit identifiers (IP / device) before they become Redis keys — **not** caller-ID-specific (the name is legacy, kept for backward compatibility). |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | ✅ | Upstash Redis for rate limiting. |
 | `NVIDIA_NIM_API_KEY` | Cloud AI | Server-only NVIDIA NIM key. |
 | `CARTESIA_API_KEY` | Cloud TTS | Server-only Cartesia key. |
@@ -469,6 +483,31 @@ This project initially began with **Grok**—a heritage still visible in the ear
 ### 🟡 Implemented, not exhaustively tested
 
 - SMS/MMS transport, Dual-SIM routing, Telecom / dialer and `CallScreeningService`, the companion bridge, the Room databases, backups, and the opt-in Cloud AI / voice assistant — all shipped and in daily use, but **not validated against every OEM skin, carrier and Android version**.
+
+### 📱 Compatibility Matrix
+
+> [!WARNING]
+> **Not filled in yet — deliberately.** The rows below are **placeholders**. They are only to be completed with **real, reproduced results** on physical devices, never inferred. Contributors who have tested a given environment are very welcome to open a PR adding their result.
+
+| Environment | Status |
+| --- | --- |
+| Android 8 – 10 (API 26–29) | To be documented |
+| Android 11 – 13 (API 30–33) | To be documented |
+| Android 14 – 16 (API 34–36) | To be documented |
+| Samsung One UI | To be tested / documented |
+| Xiaomi HyperOS / MIUI | To be tested / documented |
+| Oppo / OnePlus ColorOS | To be tested / documented |
+| Google Pixel (stock Android) | To be tested / documented |
+| Dual-SIM (per manufacturer) | To be documented |
+
+### ✅ Verified on
+
+> [!WARNING]
+> **Not filled in yet.** List only environments where the suite was **actually exercised end-to-end** (install, default roles, send/receive SMS & MMS, calls, contacts, companion bridge). Day-to-day personal use is **not** by itself a "Verified" entry for a whole Android version.
+
+| Device / model | Android version | Verified scope | Date |
+| --- | --- | --- | --- |
+| *(to be documented)* | *(to be documented)* | *(to be documented)* | *(to be documented)* |
 
 > [!NOTE]
 > **Found a security issue?** Please **do not** open a public issue with exploit details — report it privately as described in [SECURITY.md](SECURITY.md).
