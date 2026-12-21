@@ -24,8 +24,8 @@
 
 | Part | Description | Location |
 | --- | --- | --- |
-| **Sable** (Messages) | SMS & MMS client — `app.sable`, `1.0.49` (`versionCode 50`) | [android/](android/) |
-| **DualPhone** (Phone & Contacts) | Dialer & contacts client — `com.dualphone.app`, `1.0.43` (`versionCode 44`) | [DualPhone/android/](DualPhone/android/) |
+| **Sable** (Messages) | SMS & MMS client — `app.sable`, `1.0.50` (`versionCode 51`) | [android/](android/) |
+| **DualPhone** (Phone & Contacts) | Dialer & contacts client — `com.dualphone.app`, `1.0.44` (`versionCode 45`) | [DualPhone/android/](DualPhone/android/) |
 | **Sable API** | Free serverless backend — app updates + optional Cloud AI / TTS | [backend/](backend/) |
 
 > **System-native design:** Contacts, avatars, and call history live directly in Android's official `ContactsProvider` and `CallLog`—no shadow databases, no remote account sync required.
@@ -84,19 +84,149 @@ flowchart TB
 
 ## Key Features
 
-### Sable — SMS & MMS (`app.sable`)
-- **Full Default SMS Role (`ROLE_SMS`)**: `SMS_DELIVER`, `WAP_PUSH_DELIVER`, `SENDTO`, `RESPOND_VIA_MESSAGE`, inbox import, and `ContentObserver` synchronization.
-- **Reliable Messaging**: Multi-part SMS, MMS send/receive with compression, configurable **undo-send window**, scheduled messages, dual-SIM selection, delivery reports, and **transient failure grace handling** to avoid premature failure alerts during carrier/IMS retries.
-- **Clean Thread UX**: Slim sender badges (`You` / contact name, i18n-aware), RTL-safe typography (`Inter` + `IBM Plex Sans Arabic`), swipe actions, red unread badges, OTP highlight + one-tap copy, link safety / opt-in OpenGraph previews, location sharing, and glanceable home widget.
-- **Privacy & Organization**: Smart categories (`Personal`, `Transactions`, `OTP`, `Promotions`, `Alerts`), custom labels, filtering rules, shared block/spam list, full-text search (FTS), **Private Space** (biometric lock + encrypted message bodies + `FLAG_SECURE`), and encrypted file backups.
-- **Optional BYOK AI Assistant**: Opt-in draft rewriting, smart replies, summarization, translation, and security checks supporting OpenAI, Google Gemini, Anthropic, Mistral, OpenRouter, and NVIDIA NIM—keys are stored locally in Android Keystore, OTPs are redacted, private/spam/OTP threads are excluded, and nothing is ever sent automatically.
+Every item below maps to code shipped in the two APKs (UI strings, manifests,
+and platform services). This is the full inventory, not a highlights reel.
 
-### DualPhone — Phone & Contacts (`com.dualphone.app`)
-- **Dual Launcher Architecture**: Dedicated **Phone** (`ROLE_DIALER`) and **Contacts** launcher shortcuts inside a single APK.
-- **Dual-SIM Smart Dialer**: Per-contact SIM memory synced with Sable, device-default fallback, instant emergency bypass (`911`/`112`), T9/dialpad search, and offline caller identification (contacts, telemarketing-prefix classification, STIR/SHAKEN, open directories).
-- **Adaptive In-Call Screen**: Real-time background luminance analysis on contact photos to adapt text contrast, unmistakable active-state toggles (Mute, Speaker, Hold, Keypad, Earpiece/Bluetooth/Wired chips), API 34+ `CallEndpoint` routing, and multi-call swap/merge support.
-- **Call Screening (`ROLE_CALL_SCREENING`)**: Local blocklist, allowlist, unknown-caller blocking, silent hours window, and blocked-call log synced with Sable.
-- **Full Contacts Suite**: Create/edit contacts, cropped profile photos saved to Android Contacts, birthday reminders, groups, Google/SIM/device account filtering, duplicate merging, trash/undo recovery, and `.vcf` vCard import/export + QR contact cards.
+### Sable — Messages, SMS & MMS (`app.sable`, default SMS app)
+
+- **Default SMS role & system integration** — `ROLE_SMS` with `SMS_DELIVER`,
+  `WAP_PUSH_DELIVER`, `SENDTO`, `RESPOND_VIA_MESSAGE` (reply from the Android
+  notification shade), MMS WAP-push handling, an always-on `ContentObserver`
+  sync, and an **import from this phone** that recovers SMS/MMS already stored
+  in the system provider.
+- **Reliable sending** — multi-part (segmented) SMS, MMS send/receive with
+  compression, group MMS, a live **segment counter** (Arabe/UCS-2 aware, e.g.
+  « 70 caractères restants »), delivery reports, a default SIM plus a **per-conversation
+  SIM** override, resend, cancel-send, and transient-failure grace handling so
+  carrier/IMS retries do not produce premature failure alerts.
+- **Send control** — configurable **undo-send window** with an inline *Sending
+  soon… / Undo send* banner, **scheduled messages** (in 1 min, in 1 h, tomorrow
+  9:00, or a custom date & time) with a *Scheduled* screen to view/delay/reschedule,
+  and an **individual broadcast** mode that sends a separate SMS to each
+  recipient.
+- **Conversation UX** — pin, mute, archive, snooze, spam / not-spam, star
+  messages, quote-reply, *Remind me*, drafts, select-all, multi-select actions,
+  configurable **left/right swipe actions**, floating **system bubbles**, slim
+  i18n sender badges, red unread badges, contact avatars, OTP highlight with
+  one-tap copy, opt-in link/short-URL expansion, OpenGraph link previews, and
+  location sharing.
+- **Organisation** — smart categories (**Personal, Transactions, Codes/OTP,
+  Promotions, Alerts, Hidden**), custom **labels**, **auto category rules**
+  (match on body/sender), reusable **message templates** with variables
+  (`{name}`, `{first}`, `{time}`, `{date}`), full-text message search (FTS),
+  and per-contact notification channels (custom sound, vibration, DND bypass).
+- **Privacy & app lock** — a **Private / Hidden space** protected by a
+  salted-hash password (encrypted message bodies, hide/unhide, unhide-all),
+  a **biometric / device-credential app lock** on the whole app, hidden-code
+  previews, and **auto-delete of OTP messages** after *N* days.
+- **Filtering & spam** — blacklist / whitelist / **contacts-only** / block-unknown
+  policies, a **silent-hours** window, a **6-digit PIN lock** guarding the
+  filtering settings, a rejected-messages log, and a rejected-calls log.
+- **Storage cleaner** — one-tap cleanup of old OTPs, attachments over 1 MB, and
+  duplicate messages.
+- **Backup & restore** — **JSON** export *and* **SMS Backup XML** export,
+  optional **passphrase encryption** (PBKDF2 + AES), **scheduled automatic
+  backup**, JSON/XML import, and restore merging with duplicate detection.
+- **Opt-in Cloud AI (BYOK)** — choose your provider (OpenAI, Google Gemini,
+  Anthropic, Mistral, OpenRouter, NVIDIA NIM), store the key **encrypted on
+  device**, load/refresh/**filter** the provider's model list, **test** a model,
+  set a **manual model ID**, or point at a **custom endpoint URL** (Ollama,
+  LM Studio, private proxy). Actions: *suggest a reply, improve, shorten,
+  translate, summarize, custom instruction*, plus **AI smart replies** and a
+  **scam / phishing check**. Five **tones** (natural, professional, friendly,
+  concise, polite), a draft preview with replace/append/regenerate, and a strict
+  rule: the result only updates the draft and **nothing is ever sent
+  automatically**. Private, spam, and OTP threads are excluded and codes are
+  redacted before any request.
+- **Hands-free voice assistant** — launched from the home-screen widget (*tap to
+  talk*) or in-app, with listening / thinking / speaking states, and explicit
+  **confirmation prompts before acting** (send an SMS, block a number, consult
+  credit via USSD). Includes a personal Cartesia key option, an **action
+  journal**, and a kill switch. (Arabic text-to-speech is not supported by the
+  engine and is surfaced honestly as text.)
+- **Reminders from your SMS** — automatic detection of appointments and
+  deadlines in incoming messages, surfaced as reminders with notifications at
+  their due time.
+- **Home-screen widget** — time, live **weather** and your week at a glance,
+  using GPS or a chosen city with saved places, plus the tap-to-talk assistant.
+- **Settings** — language (EN/FR/AR), theme (system/light/dark), **Eastern
+  Arabic digits**, undo window, delivery reports, MMS download (always / Wi-Fi /
+  manual), roaming downloads, hide OTP in previews, OTP auto-delete days,
+  short-link expansion, system bubbles, per-contact channels, and swipe actions.
+- **Self-update** — checks the backend, defers a version for 24h, downloads the
+  APK and **verifies its SHA-256** before handing it to Android's installer.
+
+### DualPhone — Phone & Contacts (`com.dualphone.app`, default dialer)
+
+- **Two launchers, one APK** — a **Phone** entry (`ROLE_DIALER`) and a separate
+  **Contacts** entry, sharing one install and the Android data.
+- **Smart dialer** — full keypad with **T9 name/number search**, dial
+  suggestions, number save/save-as-contact, clipboard paste, configurable
+  **speed-dial slots**, a per-call **SIM picker sheet** (with a “single SIM — no
+  choice” state), **per-contact SIM preference** remembered and synced with
+  Sable, device-default fallback, and instant emergency bypass.
+- **Adaptive in-call screen** — Answer / Decline / Hang up, Mute, Speaker /
+  Earpiece / Bluetooth / Headset routing, Hold / Resume, Swap, and *Add call*;
+  multi-call handling (call waiting, *answer & end current call*), a full set of
+  call states (dialing, connecting, on hold, forwarded, recipient busy, private
+  number…), **API 34+ `CallEndpoint` routing**, and real-time luminance analysis
+  on contact photos to keep text legible.
+- **Recents** — filters (All / Incoming / Outgoing / Missed / Rejected),
+  call-type classification (including *blocked*, *voicemail* and *answered
+  elsewhere*), per-entry details, multi-select delete from the system call log,
+  call-back, and an unread missed-calls badge.
+- **Full contacts suite** — create/edit with given/middle/family/nickname,
+  company & job title, multiple typed phone numbers (mobile/home/work/main/other
+  with a primary), emails, postal address, website, notes, **birthday**,
+  relationship, photo, and a **custom ringtone**; **favorites** with manual
+  ordering; **groups** (create/rename/delete); account filtering (Google / SIM /
+  device / other); **duplicate merging**; a **recently-deleted (trash)** recovery
+  view; **vCard import/export**; **contact QR codes**; per-contact history; and
+  deep links to **WhatsApp / Viber / Telegram / Signal** for linked apps.
+- **Global search** — one field across contacts, calls and favorites.
+- **Call screening** (`ROLE_CALL_SCREENING`) — blacklist / whitelist / policy
+  modes, *block unknown*, **block suspicious** (spam-score threshold), a
+  **silent-hours** window, a **6-digit PIN lock** on the settings, and a
+  **blocked-calls log**. Emergency numbers are never blocked.
+- **On-device caller ID** — contacts first → Sable bridge (known sender, SMS
+  signature, shared spam flag, verified) → carrier **CNAP + STIR/SHAKEN** badges
+  → local user labels → offline **prefix classification** (French telemarketing
+  ranges, US toll-free, Moroccan special ranges) → optional open directories
+  (**OpenStreetMap / Wikidata**). Online caller lookup ships **disabled**.
+- **Call notes** — an after-call prompt to write (or **dictate by voice**) a note,
+  and a per-number notes section in the contact card.
+- **Call-back reminders** — schedule *in 1 h / tomorrow 9:00 / custom* with a
+  one-tap call action from the notification.
+- **Credit badge** — save the USSD balance code per operator once, then tap the
+  header badge to consult the balance for a chosen SIM, capturing the operator’s
+  USSD reply on screen (with a fallback to the system dialog and an explicit
+  hint for operators that reply by SMS, e.g. Mobilis).
+- **Carrier services** — per-SIM **call waiting**, **call forwarding**
+  (always / busy / unanswered / unreachable, with reset), **caller-ID show/hide**,
+  **voicemail number**, and **SIM lock**, driven through the network.
+- **Voicemail** — dial the carrier voicemail number Android exposes per SIM.
+- **Missed-calls AI summary** — the built-in assistant gathers recent missed
+  calls and writes a short summary (regenerate / retry).
+- **Voice assistant & widget** — the same Sable AI agent from the home-screen
+  widget: place a call, check credit, block a number, send an SMS through Sable,
+  or look up a business — with the same confirmation-before-acting model,
+  action journal and kill switch. Widget shows time, weather and the week.
+- **Quick replies** — editable canned messages offered when you decline a call,
+  restorable to defaults.
+- **Encrypted backup & restore** — selectable sections (**preferences, local
+  lists & caller data, contacts, call log**) written to an optional
+  password-encrypted JSON (PBKDF2 + AES-GCM), with merge/restore and
+  per-section error reporting. vCard import/export stays available for
+  interoperability.
+- **Device diagnostics** — a truthful capability report: dialer role, screening,
+  SIMs, contacts read/write, Google sync, voicemail number, visual voicemail and
+  call recording availability, and system block list.
+- **Settings & info** — language (EN/FR/AR with RTL), theme, name order & sort,
+  keypad haptics, vibrate on answer / hangup, default-dialer status, permission
+  overview, accounts & sync, plus Privacy, Terms, Help and Share (QR +
+  download link).
+- **Self-update** — same backend check, download and **SHA-256 verification**
+  before the installer.
 
 ---
 

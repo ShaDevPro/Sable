@@ -1,6 +1,6 @@
 # DualPhone
 
-**DualPhone** is a single Android APK (`com.dualphone.app`, currently `1.0.41` / `versionCode 42`) that exposes two independent launcher shortcuts: **Phone** and **Contacts**. Together with **Sable Messages** (`app.sable`), the Sable suite provides three launcher roles across two APKs.
+**DualPhone** is a single Android APK (`com.dualphone.app`, currently `1.0.44` / `versionCode 45`) that exposes two independent launcher shortcuts: **Phone** and **Contacts**. Together with **Sable Messages** (`app.sable`), the Sable suite provides three launcher roles across two APKs.
 
 DualPhone relies directly on Android's official **Telecom** framework and **ContactsProvider**—without maintaining a duplicate database for call logs or contacts.
 
@@ -23,6 +23,61 @@ Setup steps:
 - **SMS Handoff**: Contact SMS actions use standard `smsto:` intents, opening Sable when Sable is the default SMS app.
 - **Add to Contacts**: Sable's "Add to contacts" action launches DualPhone's contact editor prefilled with the phone number.
 - **Companion Sync**: Shared SIM preferences per contact, blocklists/allowlists, screening rules, and appearance (theme + language) sync locally with Sable via `CompanionBridge`.
+
+## Features
+
+- **Dialer** — full keypad with T9 name/number search, dial suggestions,
+  save-number/create-contact, clipboard paste, configurable speed-dial slots,
+  a per-call SIM picker sheet (with a single-SIM "no choice" state),
+  per-contact SIM preference remembered and synced with Sable, device-default
+  fallback, and instant emergency bypass.
+- **In-call screen** — Answer / Decline / Hang up, Mute, Speaker / Earpiece /
+  Bluetooth / Headset routing, Hold / Resume, Swap and Add call; multi-call
+  handling (call waiting, *answer & end current call*), complete call-state
+  labels, **API 34+ `CallEndpoint` routing**, and luminance-adaptive text on
+  contact photos.
+- **Recents** — filters (All / Incoming / Outgoing / Missed / Rejected),
+  call-type classification (including blocked, voicemail, answered elsewhere),
+  per-entry details, multi-select delete from the system call log, call-back,
+  and an unread missed-calls badge.
+- **Contacts** — given/middle/family/nickname, company, job title, multiple
+  typed phone numbers with a primary, emails, postal address, website, notes,
+  **birthday**, relationship, photo and custom ringtone; favorites with manual
+  ordering; groups (create/rename/delete); account filtering (Google / SIM /
+  device / other); **duplicate merging**; a **recently-deleted (trash)**
+  recovery view; **vCard import/export**; **contact QR codes**; per-contact
+  history; and links to WhatsApp / Viber / Telegram / Signal for linked apps.
+- **Global search** — one field across contacts, calls and favorites.
+- **Call screening** (`ROLE_CALL_SCREENING`) — blacklist / whitelist / policy
+  modes, *block unknown*, **block suspicious** (spam-score threshold),
+  silent-hours window, a 6-digit PIN lock on the settings, and a blocked-calls
+  log. Emergency numbers are never blocked.
+- **On-device caller ID** — contacts → Sable bridge (known sender, SMS
+  signature, shared spam flag, verified) → carrier CNAP + **STIR/SHAKEN** badges
+  → local user labels → offline prefix classification (French telemarketing,
+  US toll-free, Moroccan special ranges) → optional OpenStreetMap / Wikidata
+  directories. Online caller lookup ships **disabled**.
+- **Call notes & reminders** — an after-call prompt to write or **dictate** a
+  note (per-number notes list), and call-back reminders (1 h / tomorrow 9:00 /
+  custom) with a one-tap call action.
+- **Credit badge** — save each operator's USSD balance code once, then consult
+  the balance for a chosen SIM with the operator reply captured on screen
+  (system-dialog fallback, with a SMS-reply hint for operators like Mobilis).
+- **Carrier services** — per-SIM call waiting, call forwarding (always / busy /
+  unanswered / unreachable, with reset), caller-ID show/hide, voicemail number
+  and SIM lock.
+- **Voicemail** — dial the carrier voicemail number Android exposes per SIM
+  (visual voicemail is not included).
+- **Assistant & widget** — the shared Sable AI voice assistant and the
+  time/weather/week home-screen widget, plus a **missed-calls AI summary**.
+- **Quick replies** — editable canned messages offered when you decline a call.
+- **Encrypted backup** — selectable sections (preferences, local lists & caller
+  data, contacts, call log) written to an optional password-encrypted JSON
+  (PBKDF2 + AES-GCM) with merge/restore.
+- **Diagnostics** — a truthful capability report (dialer role, screening, SIMs,
+  contacts read/write, Google sync, voicemail, recording, block list).
+- **Updates** — backend version check with SHA-256 verification before the
+  installer.
 
 ## Android & Carrier Boundaries
 
