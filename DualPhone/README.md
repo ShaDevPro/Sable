@@ -19,10 +19,33 @@ Setup steps:
 
 ## Inter-App Integration
 
-- **Contact Picker**: Returns the selected Android contact directly to any requesting app.
-- **SMS Handoff**: Contact SMS actions use standard `smsto:` intents, opening Sable when Sable is the default SMS app.
-- **Add to Contacts**: Sable's "Add to contacts" action launches DualPhone's contact editor prefilled with the phone number.
-- **Companion Sync**: Shared SIM preferences per contact, blocklists/allowlists, screening rules, and appearance (theme + language) sync locally with Sable via `CompanionBridge`.
+DualPhone and Sable Messages are two separate APKs that cooperate through a
+**signature-protected local bridge** — no account, no server, no telemetry:
+
+- **Shared signing identity** — both APKs ship under the *same signing key*, which is
+  what unlocks the link. `app.sable` declares the `signature`-level permission
+  `app.sable.permission.COMPANION`; DualPhone requests it, so only same-signed builds
+  can talk to each other.
+- **Companion bridge (Sable → DualPhone)** — DualPhone reads and writes Sable's
+  exported `content://app.sable.companion` provider via `ContentResolver.call()`:
+  - **Appearance** — theme + app language (EN/FR/AR), synced both ways.
+  - **Per-contact SIM** — the preferred SIM for a given contact.
+  - **Shared block / allow lists** and the **block policy** (mode + silent hours),
+    kept identical to Sable's own SMS filtering.
+  - **Caller hints** — Sable resolves an unknown number from its SMS context
+    (thread / mention) to feed DualPhone's on-device caller ID.
+  - **Agent tools** — when DualPhone's assistant needs to send, read or search SMS,
+    it runs Sable's tools through the provider (the confirmation stays on DualPhone).
+
+  The provider is **`call()`-only** — `query`, `insert`, `update` and `delete` are
+  intentionally no-ops — and every write fires `notifyChange()` for live refresh.
+- **Delegated dialing (DualPhone → Sable)** — Sable's assistant can hand a number to
+  DualPhone through the `com.dualphone.app.action.PLACE_CALL` broadcast (guarded by the
+  same signature permission). DualPhone — the holder of the Telecom accounts — places
+  the call directly, with no system “Call with” chooser.
+- **System-level hand-offs** — Android contact picker, SMS actions via standard
+  `smsto:` intents (opening Sable), and “Add to contacts” opening DualPhone's editor
+  prefilled with the number.
 
 ## Features
 

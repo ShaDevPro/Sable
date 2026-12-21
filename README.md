@@ -56,12 +56,13 @@ No build required — install the latest signed APKs and try the suite:
 
 ```mermaid
 flowchart TB
-    subgraph Client["Android clients (local-first)"]
+    subgraph Client["Android clients — local-first · both APKs share one signing key"]
         Sable["Sable Messages (app.sable)"]
         DualPhone["DualPhone (com.dualphone.app)"]
-        Bridge["CompanionBridge (Local ContentProvider)"]
-        Sable <-->|"Shared SIM prefs, theme/locale & block lists"| Bridge
-        DualPhone <-->|"Shared SIM prefs, theme/locale & block lists"| Bridge
+        Bridge["CompanionProvider<br/>content://app.sable.companion<br/>🔒 app.sable.permission.COMPANION (signature)"]
+        Sable --- Bridge
+        DualPhone <-->|"ContentResolver.call()"| Bridge
+        Sable -->|"PLACE_CALL broadcast — delegated dial"| DualPhone
     end
 
     subgraph System["Android system providers"]
@@ -70,18 +71,63 @@ flowchart TB
         Sms["Telephony Provider & SmsManager"]
     end
 
-    Sable -->|"smsto: & avatars/names"| Contacts
-    DualPhone <-->|"Read/Edit/vCard/Groups"| Contacts
-    DualPhone <-->|"Calls, Dialer & Screening"| Telecom
-    Sable <-->|"SMS/MMS Send & Sync"| Sms
+    Sable -->|"read names & avatars"| Contacts
+    DualPhone <-->|"read · edit · vCard · groups"| Contacts
+    DualPhone <-->|"calls · dialer · screening"| Telecom
+    Sable <-->|"SMS/MMS send & sync"| Sms
 
     subgraph Backend["Sable API — Vercel Hobby (free)"]
         API["/api/** serverless functions"]
     end
 
-    Sable -.->|"opt-in: updates, Cloud AI, TTS"| API
+    Sable -.->|"opt-in: updates · Cloud AI · TTS"| API
     DualPhone -.->|"opt-in: updates"| API
 ```
+
+### How the two APKs are linked
+
+The suite is **two independently installed APKs that cooperate**, not one app split
+in two. Everything below is audited from the shipped manifests and sources.
+
+**1. A shared signing identity (the trust root).** Both APKs are published under the
+**same signing key**. `app.sable` declares a **`signature`-level permission**,
+`app.sable.permission.COMPANION`, and `com.dualphone.app` requests it in its manifest.
+Android therefore grants the link **only to same-signed builds** — a repackaged or
+third-party APK cannot open the bridge even though the provider is `exported`.
+
+**2. Sable → DualPhone: the `CompanionProvider` contract.** Sable exports the
+`app.sable.companion` authority (`.data.CompanionProvider`, `exported="true"`, guarded
+by the signature permission above). It is a **`call()`-only** provider — `query`,
+`insert`, `update` and `delete` are intentionally no-ops. The full, audited contract:
+
+| URI path | `call()` methods | Shared payload |
+| --- | --- | --- |
+| `…/appearance` | `get_appearance` · `set_appearance` | Theme + app language (EN/FR/AR), synced **both ways** |
+| `…/contact-sims` | `get_contact_sim` · `set_contact_sim` | Per-contact preferred SIM (`contact_id` → `subscription_id`) |
+| `…/blocked` | `get_shared_blocks` · `set_shared_block` · `seed_shared_blocks` | Shared **block list** |
+| `…/allowed` | `get_shared_allowed` · `set_shared_allowed` · `seed_shared_allowed` | Shared **allow list** |
+| `…/block-policy` | `get_block_policy` · `set_block_policy` | Mode (`BLACKLIST`/`WHITELIST`/`CONTACTS_ONLY`/`BLOCK_UNKNOWN`) + **silent-hours** window |
+| `…/caller` | `get_caller_info` | Caller hint resolved from SMS context (thread / mention) → name, category, spam flag, clue source |
+| `…/agent` | `run_agent_tool` | DualPhone's assistant runs Sable's **SMS tools** (send / read / search), with a 20 s timeout |
+
+Every write fires `notifyChange()`, so the other app refreshes live. `get_caller_info`
+deliberately skips private and group threads, and the agent tools keep the
+confirmation step on the DualPhone side.
+
+**3. DualPhone → Sable: delegated dialing.** The reverse direction is a broadcast.
+DualPhone exposes `SableCallReceiver` (`com.dualphone.app.action.PLACE_CALL`, extra
+`number`), itself protected by the **same** signature permission. When Sable's
+assistant locates a number (for example from the web) and the user consents,
+**DualPhone — the holder of the Telecom accounts — places the call** with an explicit
+handle, avoiding the system “Call with” chooser. Both apps also declare package
+visibility (`<queries>`) for `app.sable` / `com.dualphone.app` and the companion
+provider authority, as required on Android 11+.
+
+**Also shared, through Android's own providers — not the bridge:** contacts, names and
+avatars come from the platform `ContactsProvider` (DualPhone owns editing, vCard and
+groups; Sable reads names and avatars), call history lives in `CallLog` / Telecom on
+DualPhone, and messaging in the Telephony Provider on Sable. Each app still keeps its
+**own private local database** — no data is mirrored between them.
 
 ---
 

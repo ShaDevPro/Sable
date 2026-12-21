@@ -74,6 +74,27 @@ Sideload the APK, then grant the default SMS role (`ROLE_SMS`). Sable imports me
 
 Conversation avatars and contact names are read from the Android Contacts Provider used by DualPhone.
 
+## Inter-App Integration
+
+Sable and DualPhone are two separate APKs that cooperate through a
+**signature-protected local bridge** — no account, no server:
+
+- **Shared signing identity** — both APKs ship under the *same signing key*. Sable
+  declares the `signature`-level permission `app.sable.permission.COMPANION`, which
+  DualPhone requests; only same-signed builds can use the bridge.
+- **Companion provider** — Sable exports `content://app.sable.companion`
+  (`.data.CompanionProvider`, `exported`, guarded by that permission). It is a
+  **`call()`-only** provider — `query`/`insert`/`update`/`delete` are no-ops — that
+  shares **theme + language**, **per-contact SIM**, the **block / allow lists** and
+  **block policy** (mode + silent hours), serves **caller hints** resolved from SMS
+  context, and lets DualPhone's assistant run Sable's **SMS tools**. Every write calls
+  `notifyChange()` for live refresh.
+- **Delegated dialing** — Sable's assistant can hand a number to DualPhone through the
+  `com.dualphone.app.action.PLACE_CALL` broadcast (same signature permission), and
+  DualPhone — the Telecom account holder — places the call directly.
+- **System-level hand-offs** — contact names and avatars come from the shared Android
+  `ContactsProvider`, and SMS actions use standard `smsto:` intents.
+
 ## Not in this build
 
 RCS, Messages for Web, or automatic cross-device cloud sync. Link unfurling is opt-in and runs locally via HEAD/GET only.
