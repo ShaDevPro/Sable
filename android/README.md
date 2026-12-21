@@ -101,4 +101,4 @@ RCS, Messages for Web, or automatic cross-device cloud sync. Link unfurling is o
 
 ## License
 
-Licensed under the [Apache License 2.0](../LICENSE).
+Licensed under the [Sable Source-Available License 1.0](../LICENSE) — personal and non-commercial use only; commercial use, monetisation and app-store distribution are reserved to the author.

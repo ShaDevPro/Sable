@@ -54,4 +54,4 @@ Do not include any of the following in commits or Pull Requests:
 
 ## 4. License Agreement
 
-This repository is licensed under the **Apache License 2.0** ([LICENSE](LICENSE)). By submitting a Pull Request, you agree that your contribution will be licensed under the terms of Section 5 of the Apache License 2.0.
+This repository is licensed under the **Sable Source-Available License 1.0** ([LICENSE](LICENSE)). It is free for personal, educational and other non-commercial use; **commercial use, monetisation and publication on any app store are not permitted** (they are reserved to the author). By submitting a Pull Request, you agree to Section 6 of that license: you grant the author a perpetual license to use, modify, distribute and commercialise your contribution as part of the project, while you keep ownership of your contribution.

@@ -1,4 +1,15 @@
 Sable
-Copyright 2026 S.H.A dev
+Copyright (c) 2026 S.H.A dev. All rights reserved.
 
-This product includes software developed by S.H.A dev (Sable & DualPhone).
+Sable and DualPhone are released under the Sable Source-Available License 1.0
+(see LICENSE). Free for personal, educational and other non-commercial use,
+and for contributions. Commercial use, monetisation and distribution through
+any app store are prohibited and reserved to the author.
+
+This product includes third-party software distributed under their own
+licenses, which remain unaffected by the above:
+
+- Android MMS library (com.example.android.mmslib.*) — Apache License 2.0
+- Gradle Wrapper (gradlew / gradlew.bat) — Apache License 2.0
+
+See Section 9 of the LICENSE file for details.

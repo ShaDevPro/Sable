@@ -7,7 +7,7 @@
 **Two native APKs · one free serverless backend · zero ads, zero telemetry, zero cloud lock-in.**  
 *Your conversations stay on your device — the way messaging was meant to be.*
 
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-Source--Available_Non--Commercial-orange.svg)](LICENSE)
 [![Android API](https://img.shields.io/badge/Android-API_26--36-3DDC84.svg?logo=android)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF.svg?logo=kotlin)](https://kotlinlang.org)
 [![Backend](https://img.shields.io/badge/Backend-Free_on_Vercel_Hobby-brightgreen.svg?logo=vercel)](#-sable-api--backend)
@@ -354,7 +354,7 @@ Never commit secret values. See [`backend/`](backend/) for the full implementati
 │   └── vercel.json
 ├── CONTRIBUTING.md
 ├── SECURITY.md
-├── LICENSE                     # Apache License 2.0 (apps + backend)
+├── LICENSE                     # Sable Source-Available License 1.0 (non-commercial)
 └── NOTICE
 ```
 
@@ -444,7 +444,7 @@ This project initially began with **Grok**—a heritage still visible in the ear
 - Contributions are warmly welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request.
 - Please report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 - **Licensing:**
-  - Applications and backend are distributed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+  - Applications and backend are released under the **Sable Source-Available License 1.0** — free for personal, educational and other non-commercial use and for contributions; **commercial use, monetisation and distribution through any app store are prohibited** and reserved to the author. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
   - No third-party caller-identification library is bundled: **TruecallerJS is a discontinued project and is deliberately excluded** from this repository (see the [note above](#-note-on-truecallerjs)).
 
 Copyright © 2026 **S.H.A dev**.

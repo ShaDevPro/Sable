@@ -4,7 +4,7 @@
   "private": true,
   "description": "Free serverless backend for the Sable Android suite: app-update metadata and the optional Cloud AI assistant (chat, tool-calling agent, text-to-speech).",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
     "check:api": "tsc --noEmit -p tsconfig.api.json"
   },
