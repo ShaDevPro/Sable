@@ -471,7 +471,7 @@ This project initially began with **Grok**—a heritage still visible in the ear
 
 ### 🔴 Open work — contributions welcome
 
-- **Enforce Lint.** `abortOnError` / `checkReleaseBuilds` are disabled in both Gradle modules and **no lint task runs in CI** (see [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)). Re-enable blocking lint and wire it into the pipeline.
+- **Enforce Lint.** `abortOnError` / `checkReleaseBuilds` are disabled in both Gradle modules. CI now runs Android Lint and detekt **in report-only mode** (`continue-on-error`, reports uploaded as artifacts, see [`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)) — the findings are visible but not yet blocking. Re-enable blocking lint and make the pipeline fail on regressions.
 - **Break up the giant files.** `android/.../ui/Screens.kt` (~6.3k lines), plus `Messaging.kt`, `SettingsScreens.kt`, `ContactScreens.kt`, `PhoneScreens.kt` and `ViewModels.kt` (roughly 1k–2.1k lines each), make changes risky and regressions hard to isolate. Split them by feature/responsibility — without rewriting the apps.
 - **Strengthen the two-APK bridge.** The companion `ContentProvider` handles external `call()` requests synchronously (with a fixed timeout ceiling). Longer operations should move to an asynchronous IPC design, and the hard scenarios need on-device coverage: uninstalling one APK, updating only one APK, version mismatch, revoked permissions, device reboot, simultaneous calls, and process death mid-operation.
 - **Backup & restore completeness.** The XML export focuses on messages, and the JSON export skips messages whose body lives only in an encrypted field. Make the guarantees explicit, and add restore tests so a backup can never silently be partial.

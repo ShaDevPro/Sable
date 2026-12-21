@@ -38,6 +38,26 @@ jobs:
       - name: Build Sable debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 
+      - name: Android Lint — Sable (report only)
+        continue-on-error: true
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: detekt — Sable (report only)
+        continue-on-error: true
+        run: |
+          curl -sSLo detekt-cli.jar https://github.com/detekt/detekt/releases/download/v1.23.7/detekt-cli-1.23.7-all.jar
+          java -jar detekt-cli.jar --build-upon-default-config --input app/src/main/java --report "html:detekt-report.html"
+
+      - name: Upload Sable static-analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sable-static-analysis
+          if-no-files-found: ignore
+          path: |
+            android/app/build/reports/lint-results-debug.html
+            android/detekt-report.html
+
       - name: Upload Sable test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -78,6 +98,26 @@ jobs:
 
       - name: Build DualPhone debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Android Lint — DualPhone (report only)
+        continue-on-error: true
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: detekt — DualPhone (report only)
+        continue-on-error: true
+        run: |
+          curl -sSLo detekt-cli.jar https://github.com/detekt/detekt/releases/download/v1.23.7/detekt-cli-1.23.7-all.jar
+          java -jar detekt-cli.jar --build-upon-default-config --input app/src/main/java --report "html:detekt-report.html"
+
+      - name: Upload DualPhone static-analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dualphone-static-analysis
+          if-no-files-found: ignore
+          path: |
+            DualPhone/android/app/build/reports/lint-results-debug.html
+            DualPhone/android/detekt-report.html
 
       - name: Upload DualPhone test reports on failure
         if: failure()
