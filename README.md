@@ -521,8 +521,6 @@ This project initially began with **Grok**—a heritage still visible in the ear
   - Applications and backend are released under the **Sable Source-Available License 1.0** — free for personal, educational and other non-commercial use and for contributions; **commercial use, monetisation and distribution through any app store are prohibited** and reserved to the author. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
   - No third-party caller-identification library is bundled: **TruecallerJS is a discontinued project and is deliberately excluded** from this repository (see the [note above](#-note-on-truecallerjs)).
 
-Copyright © 2026 **S.H.A dev**.
-
 ---
 
 <div align="center">
@@ -534,3 +532,17 @@ Crafted with care by **[ShaDevPro](https://github.com/ShaDevPro)**.
 **Designed and engineered with sovereign rigor by ShaDevPro** 🇩🇿
 
 </div>
+
+---
+
+## 📬 Contact
+
+<div align="center">
+
+📧 **Email:** [s.h.a.dev.pro@gmail.com](mailto:s.h.a.dev.pro@gmail.com)
+
+💬 **WhatsApp:** [+213 540 517 176](https://wa.me/213540517176)
+
+</div>
+
+Copyright © 2026 **S.H.A dev** — all rights reserved.
