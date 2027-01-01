@@ -385,13 +385,13 @@ fun ContactListBody(
                                     ) {
                                         Avatar(contact.displayName, contact.photoUri, size = 42.dp)
                                         Spacer(Modifier.width(12.dp))
+                                        val displayedPhone = selectLastUsedContactNumber(
+                                            numbersByContactId[contact.id].orEmpty(),
+                                            latestCallByKey,
+                                            contact.primaryPhone,
+                                        )
                                         Column(Modifier.weight(1f)) {
                                             Text(contact.displayName.ifBlank { stringResource(R.string.contacts_no_name) }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            val displayedPhone = selectLastUsedContactNumber(
-                                                numbersByContactId[contact.id].orEmpty(),
-                                                latestCallByKey,
-                                                contact.primaryPhone,
-                                            )
                                             val line = listOfNotNull(displayedPhone?.let { ltrSafe(it) }, contact.organization.takeIf { it.isNotBlank() }).joinToString(" · ")
                                             if (line.isNotBlank()) Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, style = MaterialTheme.typography.bodySmall, overflow = TextOverflow.Ellipsis)
                                         }

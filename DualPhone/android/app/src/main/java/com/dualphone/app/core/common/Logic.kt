@@ -850,7 +850,7 @@ fun selectLastUsedContactNumber(
 fun appendPhoneToDraft(draft: ContactDraft, rawNumber: String): ContactDraft {
     val trimmed = rawNumber.trim()
     if (trimmed.isEmpty()) return draft
-    if (draft.phones.any { PhoneNumbers.equivalent(it.value, trimmed) }) return draft
+    if (draft.phones.any { PhoneNumbers.equivalent(it.number, trimmed) }) return draft
     val existingNonBlank = draft.phones.filter { it.number.isNotBlank() }
     val updated = if (existingNonBlank.isEmpty()) {
         listOf(PhoneField(number = trimmed, primary = true))
