@@ -43,6 +43,7 @@ import com.dualphone.app.core.common.SpeedSlot
 import com.dualphone.app.core.common.SyncStatus
 import com.dualphone.app.core.common.ThemeMode
 import com.dualphone.app.core.common.UserPreferences
+import com.dualphone.app.core.common.appendPhoneToDraft
 import com.dualphone.app.core.common.applyCallFilter
 import com.dualphone.app.core.common.applyContactView
 import com.dualphone.app.core.common.callIdsInGroups
@@ -811,6 +812,7 @@ class ContactEditViewModel @Inject constructor(
     private val directory: ContactDirectory,
 ) : ViewModel() {
     private val existingId: Long? = saved.get<String>("contactId")?.toLongOrNull()
+    private val appendPhone: String? = saved.get<String>("phone")?.trim()?.takeIf { it.isNotEmpty() }
     private val _draft = MutableStateFlow(ContactDraft())
     val draft: StateFlow<ContactDraft> = _draft
     val accounts = MutableStateFlow<List<com.dualphone.app.core.common.AccountRef>>(emptyList())
@@ -826,7 +828,8 @@ class ContactEditViewModel @Inject constructor(
             groups.value = directory.groups()
             val id = existingId ?: return@launch
             val details = directory.details(id) ?: return@launch
-            _draft.value = details.toDraft()
+            val loaded = details.toDraft()
+            _draft.value = if (appendPhone != null) appendPhoneToDraft(loaded, appendPhone) else loaded
         }
     }
 

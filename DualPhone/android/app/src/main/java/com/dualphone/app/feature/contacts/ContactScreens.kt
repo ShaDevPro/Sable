@@ -398,22 +398,37 @@ fun ContactListBody(
                                         if (selection.isNotEmpty()) {
                                             Checkbox(checked = selected, onCheckedChange = { vm.toggle(contact.id) })
                                         } else {
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                Text(
-                                                    accountKindLabel(contact.accountKind),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                                )
-                                                if (contact.starred) {
-                                                    Icon(
-                                                        Icons.Filled.Star,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                if (!displayedPhone.isNullOrBlank() && onPickContact == null) {
+                                                    IconButton(
+                                                        onClick = { context.copyPlain(displayedPhone) },
+                                                        modifier = Modifier.size(32.dp),
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Filled.ContentCopy,
+                                                            contentDescription = stringResource(R.string.action_copy),
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
+                                                }
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    Text(
+                                                        accountKindLabel(contact.accountKind),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                                     )
+                                                    if (contact.starred) {
+                                                        Icon(
+                                                            Icons.Filled.Star,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

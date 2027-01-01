@@ -167,12 +167,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import app.sable.domain.OpenGraphExtractor
 import app.sable.domain.OpenGraphMetadata
+import app.sable.domain.PhoneExtractor
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -186,6 +189,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -299,12 +303,43 @@ private fun SimpleTop(title: String, onBack: () -> Unit, actions: @Composable ()
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatTop(title: String, number: String, onBack: () -> Unit, actions: @Composable () -> Unit) {
+    val context = LocalContext.current
     TopAppBar(
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (number.isNotBlank()) {
+                    Modifier.clickable {
+                        copy(context, number)
+                        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                    }
+                } else Modifier,
+            ) {
                 ContactAvatar(title, number, size = 36.dp)
                 Spacer(Modifier.width(10.dp))
-                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (number.isNotBlank() && title != number) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                number,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = stringResource(R.string.copy),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
+                }
             }
         },
         navigationIcon = {
@@ -312,16 +347,35 @@ private fun ChatTop(title: String, number: String, onBack: () -> Unit, actions: 
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
             }
         },
-        actions = { actions() },
+        actions = {
+            if (number.isNotBlank()) {
+                IconButton(onClick = {
+                    copy(context, number)
+                    Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                }) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.copy))
+                }
+            }
+            actions()
+        },
     )
 }
 
 /** En-tête du menu déroulant de conversation : rappelle le contact consulté. */
 @Composable
 private fun ChatMenuHeader(title: String, number: String?) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .let { mod ->
+                if (!number.isNullOrBlank()) {
+                    mod.clickable {
+                        copy(context, number)
+                        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                    }
+                } else mod
+            }
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -333,13 +387,24 @@ private fun ChatMenuHeader(title: String, number: String?) {
             overflow = TextOverflow.Ellipsis,
         )
         if (!number.isNullOrBlank()) {
-            Text(
-                number,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    number,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    Icons.Filled.ContentCopy,
+                    contentDescription = stringResource(R.string.copy),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
         }
     }
 }
@@ -1684,6 +1749,8 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
         val revealed = graph.messaging.reveal(message)
         val menuOtp = if (!isOutgoingMessage(message)) OtpDetector.detect(message.address, revealed) else null
         val urls = remember(message.id, revealed) { LinkSafety.urls(revealed) }
+        val extractedPhones = remember(message.id, revealed) { PhoneExtractor.numbers(revealed) }
+        val senderNumber = message.address.trim().takeIf { it.isNotBlank() }
         SableModalSheet(
             title = stringResource(R.string.message_options_title),
             subtitle = "${formatWhen(context, message.timestamp, settings.easternDigits, Locale.getDefault())} · ${plainStatus(context, message.status)}",
@@ -1759,6 +1826,22 @@ fun ChatScreen(id: Long, onBack: () -> Unit, onOpenAiSettings: () -> Unit) {
             SheetSectionCard {
                 SheetActionRow(Icons.Filled.ContentCopy, stringResource(R.string.copy)) {
                     copy(context, revealed); menuFor = null
+                }
+                if (senderNumber != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    SheetActionRow(Icons.Filled.ContentCopy, "${stringResource(R.string.copy)} · $senderNumber") {
+                        copy(context, senderNumber)
+                        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                        menuFor = null
+                    }
+                }
+                extractedPhones.filter { it != senderNumber }.forEach { phoneNum ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    SheetActionRow(Icons.Filled.ContentCopy, "${stringResource(R.string.copy)} · $phoneNum") {
+                        copy(context, phoneNum)
+                        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                        menuFor = null
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                 SheetActionRow(Icons.Filled.FormatQuote, stringResource(R.string.quote)) {
@@ -2693,23 +2776,53 @@ private fun MessageBubble(
                         textDirection = TextDirection.Content,
                     )
                     val baseColor = if (mine) SentMessageText else MaterialTheme.colorScheme.onSurface
-                    if (codeRange != null && !mine) {
+                    val activeCodeRange = if (codeRange != null && !mine) codeRange else null
+                    val phoneRanges = remember(shown, activeCodeRange) { PhoneExtractor.findRanges(shown, activeCodeRange) }
+                    if (activeCodeRange != null || phoneRanges.isNotEmpty()) {
                         val highlightBg = MaterialTheme.colorScheme.primaryContainer
                         val highlightFg = MaterialTheme.colorScheme.onPrimaryContainer
-                        val styled = remember(shown, codeRange, highlightBg, highlightFg) {
-                            buildAnnotatedString {
-                                append(shown.substring(0, codeRange.first))
-                                withStyle(
-                                    SpanStyle(
-                                        fontWeight = FontWeight.Bold,
-                                        color = highlightFg,
-                                        background = highlightBg,
-                                    ),
-                                ) {
-                                    append(shown.substring(codeRange.first, codeRange.last + 1))
+                        val linkColor = if (mine) SentMessageText else MaterialTheme.colorScheme.primary
+                        val styled = buildAnnotatedString {
+                            var cursor = 0
+                            val tokens = buildList {
+                                if (activeCodeRange != null) add(Triple(activeCodeRange, "otp", ""))
+                                phoneRanges.forEach { (r, clean) -> add(Triple(r, "phone", clean)) }
+                            }.sortedBy { it.first.first }
+                            for ((range, kind, payload) in tokens) {
+                                if (range.first < cursor) continue
+                                if (range.first > cursor) append(shown.substring(cursor, range.first))
+                                val slice = shown.substring(range.first, (range.last + 1).coerceAtMost(shown.length))
+                                if (kind == "otp") {
+                                    withStyle(
+                                        SpanStyle(
+                                            fontWeight = FontWeight.Bold,
+                                            color = highlightFg,
+                                            background = highlightBg,
+                                        ),
+                                    ) { append(slice) }
+                                } else {
+                                    pushLink(
+                                        LinkAnnotation.Clickable(
+                                            tag = "phone",
+                                            styles = TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = linkColor,
+                                                    fontWeight = FontWeight.Medium,
+                                                    textDecoration = TextDecoration.Underline,
+                                                ),
+                                            ),
+                                        ) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            copy(context, payload)
+                                            Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
+                                        },
+                                    )
+                                    append(slice)
+                                    pop()
                                 }
-                                append(shown.substring(codeRange.last + 1))
+                                cursor = (range.last + 1).coerceAtMost(shown.length)
                             }
+                            if (cursor < shown.length) append(shown.substring(cursor))
                         }
                         Text(
                             styled,

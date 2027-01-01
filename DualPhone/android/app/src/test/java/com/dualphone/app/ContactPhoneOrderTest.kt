@@ -2,7 +2,10 @@ package com.dualphone.app
 
 import com.dualphone.app.core.common.CallEntry
 import com.dualphone.app.core.common.CallKind
+import com.dualphone.app.core.common.ContactDraft
 import com.dualphone.app.core.common.LabeledValue
+import com.dualphone.app.core.common.PhoneField
+import com.dualphone.app.core.common.appendPhoneToDraft
 import com.dualphone.app.core.common.findLastUsedPhoneKey
 import com.dualphone.app.core.common.orderPhonesWithLastUsed
 import com.dualphone.app.core.common.selectLastUsedContactNumber
@@ -65,5 +68,20 @@ class ContactPhoneOrderTest {
             "0550 11 22 33",
             selectLastUsedContactNumber(listOf("0550 11 22 33", "0675 06 69 44"), emptyMap(), "0550 11 22 33"),
         )
+    }
+
+    @Test
+    fun `appends new phone number to existing contact draft without duplicating`() {
+        val draft = ContactDraft(
+            contactId = 10L,
+            givenName = "Amine",
+            phones = listOf(PhoneField("0550 11 22 33", primary = true)),
+        )
+        val appended = appendPhoneToDraft(draft, "0675 06 69 44")
+        assertEquals(2, appended.phones.size)
+        assertEquals("0675 06 69 44", appended.phones[1].number)
+
+        val noDup = appendPhoneToDraft(appended, "+213675066944")
+        assertEquals(2, noDup.phones.size)
     }
 }

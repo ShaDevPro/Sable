@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dialpad
@@ -209,6 +210,26 @@ fun PhoneNav(initialNumber: String?, placeImmediately: Boolean, openKeypad: Bool
             )
         }
         composable("edit/{contactId}") { ContactEditScreen(onBack = { nav.popBackStack() }) }
+        composable(
+            route = "edit/{contactId}?phone={phone}",
+            arguments = listOf(navArgument("phone") { nullable = true; defaultValue = null }),
+        ) { ContactEditScreen(onBack = { nav.popBackStack() }) }
+        composable(
+            route = "pick-contact?phone={phone}",
+            arguments = listOf(navArgument("phone") { nullable = true; defaultValue = null }),
+        ) { entry ->
+            val phone = entry.arguments?.getString("phone").orEmpty()
+            ContactsHome(
+                nav = nav,
+                pickMode = true,
+                onPickContact = { contactId ->
+                    val encoded = android.net.Uri.encode(phone)
+                    nav.navigate("edit/$contactId?phone=$encoded") {
+                        popUpTo("pick-contact?phone={phone}") { inclusive = true }
+                    }
+                },
+            )
+        }
         composable("settings") { SettingsScreen(nav) }
         composable("backup") { BackupScreen(onBack = { nav.popBackStack() }) }
         composable("blocks") { BlockScreen(onBack = { nav.popBackStack() }, onOpenBlockedCalls = { nav.navigate("blocked_calls") }) }
@@ -287,6 +308,26 @@ fun ContactsNav(
             )
         }
         composable("edit/{contactId}") { ContactEditScreen(onBack = { nav.popBackStack() }) }
+        composable(
+            route = "edit/{contactId}?phone={phone}",
+            arguments = listOf(navArgument("phone") { nullable = true; defaultValue = null }),
+        ) { ContactEditScreen(onBack = { nav.popBackStack() }) }
+        composable(
+            route = "pick-contact?phone={phone}",
+            arguments = listOf(navArgument("phone") { nullable = true; defaultValue = null }),
+        ) { entry ->
+            val phone = entry.arguments?.getString("phone").orEmpty()
+            ContactsHome(
+                nav = nav,
+                pickMode = true,
+                onPickContact = { contactId ->
+                    val encoded = android.net.Uri.encode(phone)
+                    nav.navigate("edit/$contactId?phone=$encoded") {
+                        popUpTo("pick-contact?phone={phone}") { inclusive = true }
+                    }
+                },
+            )
+        }
         composable("settings") { SettingsScreen(nav) }
         composable("backup") { BackupScreen(onBack = { nav.popBackStack() }) }
         composable("blocks") { BlockScreen(onBack = { nav.popBackStack() }, onOpenBlockedCalls = { nav.navigate("blocked_calls") }) }
@@ -515,6 +556,9 @@ private fun PhoneHome(
                         val route = if (number.isBlank()) "edit/new" else "edit/new?phone=${android.net.Uri.encode(number)}"
                         nav.navigate(route)
                     },
+                    onUpdateContact = { number ->
+                        if (number.isNotBlank()) nav.navigate("pick-contact?phone=${android.net.Uri.encode(number)}")
+                    },
                     vm = recents,
                 )
                 PhoneTab.Contacts -> ContactListBody(
@@ -537,10 +581,17 @@ private fun PhoneHome(
             // visibles dès l'apparition de la feuille, sans geste de traction.
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
-            DialpadBody(dial, onCreate = { number ->
-                showKeypad = false
-                nav.navigate("edit/new?phone=${android.net.Uri.encode(number)}")
-            })
+            DialpadBody(
+                vm = dial,
+                onCreate = { number ->
+                    showKeypad = false
+                    nav.navigate("edit/new?phone=${android.net.Uri.encode(number)}")
+                },
+                onUpdate = { number ->
+                    showKeypad = false
+                    nav.navigate("pick-contact?phone=${android.net.Uri.encode(number)}")
+                },
+            )
         }
     }
 }
@@ -603,7 +654,11 @@ private fun ContactsHome(nav: NavHostController, pickMode: Boolean, onPickContac
 }
 
 @Composable
-private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
+private fun DialpadBody(
+    vm: DialpadViewModel,
+    onCreate: (String) -> Unit,
+    onUpdate: (String) -> Unit = {},
+) {
     val digits by vm.digits.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
     val sims by vm.sims.collectAsStateWithLifecycle()
@@ -727,6 +782,64 @@ private fun DialpadBody(vm: DialpadViewModel, onCreate: (String) -> Unit) {
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 stringResource(R.string.dial_add_contact),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .clickable { onUpdate(digits) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                stringResource(R.string.action_update_contact),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .clickable { context.copyPlain(digits) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                stringResource(R.string.action_copy),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -1195,6 +1308,10 @@ private fun CallDetailRoute(nav: NavHostController, onBack: () -> Unit) {
         onCreateContact = { num ->
             nav.navigate("edit/new?phone=${android.net.Uri.encode(num)}")
         },
+        onUpdateContact = if (contact == null && number.isNotBlank()) {
+            { num -> nav.navigate("pick-contact?phone=${android.net.Uri.encode(num)}") }
+        } else null,
+        isKnownContact = contact != null,
         fallbackNumber = number,
         fallbackName = contact?.name ?: callerResolution?.name ?: cachedEntry?.name?.takeIf { it.isNotBlank() },
         fallbackPhotoUri = contact?.photoUri,
@@ -1221,6 +1338,8 @@ fun CallDetailScreen(
     onCall: (String) -> Unit,
     onBlock: (String) -> Unit,
     onCreateContact: ((String) -> Unit)? = null,
+    onUpdateContact: ((String) -> Unit)? = null,
+    isKnownContact: Boolean = false,
     fallbackNumber: String = "",
     fallbackName: String? = null,
     fallbackPhotoUri: String? = null,
@@ -1303,13 +1422,28 @@ fun CallDetailScreen(
                         }
                         if (number.isNotBlank() && name != ltrSafe(number)) {
                             Spacer(Modifier.height(4.dp))
-                            Text(
-                                ltrSafe(number),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .clickable { context.copyPlain(number) }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    ltrSafe(number),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(
+                                    Icons.Filled.ContentCopy,
+                                    contentDescription = stringResource(R.string.action_copy),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                         if (canAct && callerBadge != null) {
                             Spacer(Modifier.height(6.dp))
@@ -1344,11 +1478,23 @@ fun CallDetailScreen(
                                     label = stringResource(R.string.action_message),
                                     onClick = { context.sendSmsTo(number) },
                                 )
-                                if (group?.name.isNullOrBlank() && fallbackName.isNullOrBlank() && onCreateContact != null) {
+                                CallDetailQuickAction(
+                                    icon = Icons.Filled.ContentCopy,
+                                    label = stringResource(R.string.action_copy),
+                                    onClick = { context.copyPlain(number) },
+                                )
+                                if (!isKnownContact && onCreateContact != null) {
                                     CallDetailQuickAction(
                                         icon = Icons.Filled.PersonAdd,
                                         label = stringResource(R.string.action_create_contact),
                                         onClick = { onCreateContact(number) },
+                                    )
+                                }
+                                if (!isKnownContact && onUpdateContact != null) {
+                                    CallDetailQuickAction(
+                                        icon = Icons.Filled.Edit,
+                                        label = stringResource(R.string.action_update_contact),
+                                        onClick = { onUpdateContact(number) },
                                     )
                                 }
                                 if (group != null) {

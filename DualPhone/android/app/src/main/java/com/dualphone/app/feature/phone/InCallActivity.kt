@@ -17,6 +17,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -145,7 +146,7 @@ class InCallActivity : ComponentActivity() {
         setContent {
             val shell: ShellViewModel = hiltViewModel()
             val prefs by shell.preferences.collectAsStateWithLifecycle()
-            DualPhoneTheme(prefs.themeMode) { InCallScreen(onNoCall = { finish() }) }
+            DualPhoneTheme(prefs.themeMode) { InCallScreen(onNoCall = { finishAndRemoveTask() }) }
         }
     }
 }
@@ -196,6 +197,9 @@ fun InCallScreen(
         if (!hasShownCall) EmptyState(stringResource(R.string.call_not_active), stringResource(R.string.incall_empty))
         return
     }
+    // Empêche le bouton Retour ou le geste retour latéral de masquer l'écran d'appel par erreur ;
+    // seul le bouton Récents (carré) ou le balayage depuis le tout bas reste actif.
+    BackHandler(enabled = call.state != LiveCallState.DISCONNECTED) {}
     ProximityScreenBlanker(
         enabled = snap.calls.any { isProximityEligibleCall(it.state, it.video) } &&
             // Même politique que le wake lock du hub : extinction à l'oreille uniquement,
@@ -374,22 +378,43 @@ fun InCallScreen(
         } else {
             Spacer(Modifier.height(14.dp))
         }
+        val hasName = !call.displayName.isNullOrBlank()
+        val primaryTitle = when {
+            call.restricted -> stringResource(R.string.call_private)
+            hasName -> call.displayName!!
+            call.number.isNotBlank() -> ltrSafe(call.number)
+            else -> stringResource(R.string.call_unknown)
+        }
         Text(
-            call.displayName ?: if (call.restricted) stringResource(R.string.call_private) else stringResource(R.string.call_unknown),
+            primaryTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = if (!call.restricted && call.number.isNotBlank() && !hasName) {
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { context.copyPlain(call.number) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            } else {
+                Modifier
+            },
         )
         if (!call.restricted && call.number.isNotBlank()) {
-            Text(
-                ltrSafe(call.number),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (hasName) {
+                Text(
+                    ltrSafe(call.number),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { context.copyPlain(call.number) }
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             PhoneNumbers.splitInternational(call.number)?.let { split ->
                 val country = Locale("", split.regionIso).getDisplayCountry(Locale.getDefault())
                 Text("+${split.callingCode}  $country", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

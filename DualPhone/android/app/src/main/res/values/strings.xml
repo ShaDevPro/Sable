@@ -771,4 +771,6 @@
     <string name="widget_help_ok">Got it</string>
     <string name="widget_settings_title">Home screen widget</string>
     <string name="widget_settings_sub">Weather, time and your week on your home screen</string>
+    <string name="action_update_contact">Update contact</string>
+    <string name="pick_contact_for_number">Add to existing contact</string>
 </resources>

@@ -775,4 +775,6 @@
     <string name="widget_help_ok">حسنًا</string>
     <string name="widget_settings_title">أداة الشاشة الرئيسية</string>
     <string name="widget_settings_sub">الطقس والوقت وأسبوعك على الشاشة الرئيسية</string>
+    <string name="action_update_contact">تحديث جهة اتصال</string>
+    <string name="pick_contact_for_number">إضافة إلى جهة اتصال</string>
 </resources>

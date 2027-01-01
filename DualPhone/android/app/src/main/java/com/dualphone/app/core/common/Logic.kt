@@ -845,3 +845,17 @@ fun selectLastUsedContactNumber(
         ?.first
         ?: fallback
 }
+
+/** Ajoute [rawNumber] à [draft] s'il n'est pas déjà présent dans ses numéros. */
+fun appendPhoneToDraft(draft: ContactDraft, rawNumber: String): ContactDraft {
+    val trimmed = rawNumber.trim()
+    if (trimmed.isEmpty()) return draft
+    if (draft.phones.any { PhoneNumbers.equivalent(it.value, trimmed) }) return draft
+    val existingNonBlank = draft.phones.filter { it.number.isNotBlank() }
+    val updated = if (existingNonBlank.isEmpty()) {
+        listOf(PhoneField(number = trimmed, primary = true))
+    } else {
+        existingNonBlank + PhoneField(number = trimmed, primary = false)
+    }
+    return draft.copy(phones = updated)
+}

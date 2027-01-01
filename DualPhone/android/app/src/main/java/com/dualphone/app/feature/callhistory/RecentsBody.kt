@@ -27,9 +27,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +87,7 @@ import com.dualphone.app.feature.phone.CallKindIcon
 import com.dualphone.app.feature.phone.RecentsViewModel
 import com.dualphone.app.feature.phone.callKindColor
 import com.dualphone.app.feature.phone.callerBadgeText
+import com.dualphone.app.feature.phone.copyPlain
 import com.dualphone.app.feature.phone.displayNumber
 import com.dualphone.app.feature.phone.durationLabel
 import com.dualphone.app.feature.phone.handoffCall
@@ -101,6 +106,7 @@ fun RecentsBody(
     onDetails: (String) -> Unit,
     onContactDetails: (Long) -> Unit,
     onCreate: (String) -> Unit,
+    onUpdateContact: (String) -> Unit = {},
     vm: RecentsViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -259,6 +265,7 @@ fun RecentsBody(
                                         vm.toggle(group)
                                     },
                                     onCreate = { onCreate(group.displayNumber) },
+                                    onUpdateContact = { onUpdateContact(group.displayNumber) },
                                 )
                             }
                         }
@@ -281,7 +288,9 @@ private fun GroupRow(
     onCall: () -> Unit,
     onToggle: () -> Unit,
     onCreate: () -> Unit,
+    onUpdateContact: () -> Unit,
 ) {
+    val context = LocalContext.current
     val privateLabel = stringResource(R.string.call_private)
     val selected = group.entries.all { it.id in selection }
     val isSavedContact = contactMatch != null || group.name != null
@@ -380,17 +389,54 @@ private fun GroupRow(
                     )
                 }
             }
-            if (!isSavedContact && !group.restricted && !selecting) {
+            if (!group.restricted && group.displayNumber.isNotBlank() && !selecting) {
                 IconButton(
-                    onClick = onCreate,
-                    modifier = Modifier.size(36.dp),
+                    onClick = { context.copyPlain(group.displayNumber) },
+                    modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
-                        Icons.Filled.PersonAdd,
-                        contentDescription = stringResource(R.string.action_create_contact),
+                        Icons.Filled.ContentCopy,
+                        contentDescription = stringResource(R.string.action_copy),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
+                }
+                if (!isSavedContact) {
+                    var contactMenu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(
+                            onClick = { contactMenu = true },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.PersonAdd,
+                                contentDescription = stringResource(R.string.action_create_contact),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = contactMenu,
+                            onDismissRequest = { contactMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_create_contact)) },
+                                leadingIcon = { Icon(Icons.Filled.PersonAdd, null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    contactMenu = false
+                                    onCreate()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_update_contact)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, null, modifier = Modifier.size(18.dp)) },
+                                onClick = {
+                                    contactMenu = false
+                                    onUpdateContact()
+                                },
+                            )
+                        }
+                    }
                 }
             }
             if (selecting) {

@@ -686,3 +686,40 @@ object OpenGraphExtractor {
             .replace("&apos;", "'")
     }
 }
+
+/** Extrait les numéros de téléphone exploitables présents dans un SMS pour copie rapide. */
+object PhoneExtractor {
+    private val phoneRegex = Regex("""(?<![\d./-])(?:\+\s*)?(?:\(\d{2,4}\)|\d{2,4})(?:[.\s-]?\d{2,4}){1,5}(?![\d./-])""")
+
+    fun findRanges(body: String, excludeRange: IntRange? = null): List<Pair<IntRange, String>> {
+        if (body.isBlank()) return emptyList()
+        val western = ArabicNormalizer.westernizeDigits(body)
+        val urlRanges = LinkSafety.urls(western).mapNotNull { url ->
+            val start = western.indexOf(url)
+            if (start >= 0) start until (start + url.length) else null
+        }
+        return phoneRegex.findAll(western).mapNotNull { match ->
+            val range = match.range
+            if (excludeRange != null && range.first <= excludeRange.last && range.last >= excludeRange.first) {
+                return@mapNotNull null
+            }
+            if (urlRanges.any { u -> range.first <= u.last && range.last >= u.first }) {
+                return@mapNotNull null
+            }
+            val raw = match.value
+            val digits = raw.filter(Char::isDigit)
+            if (digits.length !in 7..15) return@mapNotNull null
+            if (digits.length >= 12 && !raw.trim().startsWith("+") && !raw.contains(' ') && !raw.contains('-')) {
+                return@mapNotNull null
+            }
+            val clean = buildString {
+                if (raw.trimStart().startsWith('+')) append('+')
+                append(digits)
+            }
+            range to clean
+        }.toList()
+    }
+
+    fun numbers(body: String): List<String> =
+        findRanges(body).map { it.second }.distinct()
+}

@@ -771,4 +771,6 @@
     <string name="widget_help_ok">Compris</string>
     <string name="widget_settings_title">Widget écran d\'accueil</string>
     <string name="widget_settings_sub">Météo, heure et votre semaine sur l\'écran d\'accueil</string>
+    <string name="action_update_contact">Mettre à jour</string>
+    <string name="pick_contact_for_number">Ajouter à un contact</string>
 </resources>
